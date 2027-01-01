@@ -146,24 +146,11 @@ Config keys: `auth_file`, `api_base`, `timeout`, `out`, `json`, `quiet`.
 ```sh
 make help          # list targets
 make build         # bin/codex-audio
-make test          # go test ./... — hermetic, no network or credentials
-make test-live     # opt-in live e2e suite against the real Sound service (costs quota)
 make lint          # gofmt check + go vet
-make smoke         # contract smoke checks against the built binary
 make dist          # cross-compile darwin/linux/windows x amd64/arm64
 ```
 
-`make test` is hermetic: `e2e/live_test.go` is gated by `CODEX_AUDIO_LIVE=1`, so every live test is
-skipped by default and the plain suite needs no network and no `~/.codex/auth.json`. `make test-live`
-turns the gate on (`CODEX_AUDIO_LIVE=1 go test ./e2e -v -count=1 -timeout 30m`), builds the binary,
-drives the real service with an isolated `CODEX_AUDIO_HOME`, and verifies the `--json` envelopes,
-exit codes, returned WAVs and `.dat` files across auth status, generation (music, sfx, ambience,
-speech with a designed voice), continuation, status/get/download, history and the voices commands.
-It makes about 8 real generation calls, so it consumes plan quota — run it deliberately, never in
-CI. For the WAV encoding differences between generated clips and voice previews, see
-[docs/usage.md](docs/usage.md) §6.10.
-
-CI runs the same checks on ubuntu-latest, macos-latest and windows-latest (`.github/workflows/ci.yml`).
+CI runs gofmt, go vet, a build and a cross-compile on ubuntu-latest, macos-latest and windows-latest (`.github/workflows/ci.yml`).
 
 Repository layout:
 
@@ -182,7 +169,7 @@ New commands start in `internal/spec`, which automatically gives them help, vali
 
 ## Roadmap
 
-- [x] CLI contract, repo skeleton, build/lint/test/CI, `--help`, `--version`, `capabilities --json`
+- [x] CLI contract, repo skeleton, build/lint/CI, `--help`, `--version`, `capabilities --json`
 - [x] Documentation: SKILL.md, usage, install, authentication, troubleshooting, limits, changelog
 - [x] Auth layer: read `auth.json`, expiry, refresh, redaction
 - [x] Protocol client for the Sound service
@@ -190,7 +177,6 @@ New commands start in `internal/spec`, which automatically gives them help, vali
 - [x] `voices design/list/get/preview/save/search`
 - [x] `sections`, `transcript`, `usage` (return `not_implemented`, exit 3: no service data source)
 - [x] Release workflow (tag-driven archives + checksums) and installer scripts
-- [x] Live end-to-end test suite (opt-in: `CODEX_AUDIO_LIVE=1`, `make test-live`)
 - [ ] First tagged release
 
 ## Using with coding agents

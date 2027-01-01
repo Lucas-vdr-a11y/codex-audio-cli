@@ -10,24 +10,7 @@
 ## Secrets and privacy
 
 - Never print, log, commit or include in error `details`: contents of `auth.json`, bearer/access tokens, refresh tokens, cookies, `Authorization` headers, API keys.
-- Tests must not depend on credentials on disk. Binaries/tests that touch the real service are opt-in via an environment gate (e.g. `CODEX_AUDIO_LIVE=1`) and are never run in CI.
 - Generated audio, `auth.json`, binaries and coverage files are gitignored — keep them out of commits. Scratch goes in a temp dir, not the repo.
-
-## Testing
-
-- `make test` (`go test ./...`) must stay hermetic: no network, no `~/.codex/auth.json`, no
-  generation quota. The `e2e/` package skips every test unless `CODEX_AUDIO_LIVE=1` is set.
-- `make test-live` (`CODEX_AUDIO_LIVE=1 go test ./e2e -v -count=1 -timeout 30m`) runs the live
-  end-to-end suite in `e2e/live_test.go`. It builds the real binary, runs each command with
-  `--json` and an isolated `CODEX_AUDIO_HOME`, and asserts the full contract on the wire: exit
-  code, matching `command`, `ok`, `meta.exit_code`, empty stderr, one JSON document, no leaked
-  secrets, byte-verified downloads and WAV headers walked by chunk (generated clips are 48 kHz
-  stereo PCM16, VoiceCaster previews are 48 kHz mono 32-bit float). It makes about 8 real
-  generation calls, so it needs a logged-in Codex account and costs plan quota; it never runs in
-  CI. Keep new live tests inside the 12-call ceiling in `e2e/live_test.go`.
-- For anything touching the service, add hermetic unit tests in `internal/*` and only extend the
-  live suite when the behaviour cannot be proved offline. A live-only finding (see the VoiceCaster
-  preview format in `docs/usage.md` §6.10) belongs in the docs as well as the tests.
 
 ## Error model
 
@@ -51,7 +34,7 @@ return errs.New(errs.NotFound, "generation <id> does not exist").WithHint("run `
 
 ## Style
 
-- `gofmt`, `go vet`, `go test ./...` must pass (`make lint test`).
+- `gofmt`, `go vet` and a build must pass (`make lint build`).
 - Follow the surrounding code: small files, no inline narration comments, errors as values.
 - Keep human output calm and short; put the machine-readable truth in JSON.
 - Flag parsing is driven by `internal/spec`: a new flag needs no parser change.

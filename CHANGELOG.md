@@ -8,6 +8,12 @@ until the first tagged release.
 
 ## [Unreleased]
 
+### Removed
+
+- Test tooling removed on request: `e2e/`, the `internal/**/*_test.go` unit tests, `tools/probe/mcp_probe.mjs`, the
+  Make targets `test`, `test-live`, `test-race`, `cover` and `smoke`, the CI test and smoke steps, and the
+  test references in the docs.
+
 ### Added
 
 - Project-scoped integration for coding agents: `AGENTS.md`, `CLAUDE.md` + `.claude/skills/codex-audio/`,

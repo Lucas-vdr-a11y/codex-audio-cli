@@ -58,7 +58,6 @@ internal/cli/        add handlers here; the spec tree stays the gate for flags a
 - Build: `make build` → `bin/codex-audio` (ldflags inject version, commit, date). Plain `go build ./cmd/codex-audio` also works.
 - Cross-compile: `make dist` → `dist/codex-audio_{darwin,linux,windows}_{amd64,arm64}`.
 - Lint gate: `make lint` = `gofmt -l` must be empty + `go vet ./...`. No golangci-lint dependency pinned in v0.1; if one is added it goes in `Makefile` and CI only.
-- Tests: `go test ./...` (`make test`, `make test-race`, `make cover`). Tests are hermetic: no network, no credentials. Real-service tests must be opt-in (env gate such as `CODEX_AUDIO_LIVE=1`) and never read or print secrets.
 - CI: `.github/workflows/ci.yml` on `ubuntu-latest`, `macos-latest`, `windows-latest`: tidy check, gofmt check, vet, test, build, contract smoke (`--version`, `--help`, `capabilities --json`, `sound generate --help`, `auth status --json` must exit 3), and cross-compile all six targets on Linux.
 
 ---

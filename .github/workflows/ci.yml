@@ -48,10 +48,6 @@ jobs:
         shell: bash
         run: go vet ./...
 
-      - name: Test
-        shell: bash
-        run: go test ./...
-
       - name: Build
         shell: bash
         run: go build -trimpath -o bin/codex-audio${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/codex-audio
@@ -75,40 +71,6 @@ jobs:
           echo "$json" | grep -q '"version": "1.2.3-test"'
           echo "$json" | grep -q '"commit": "deadbee"'
           echo "version injection ok"
-
-      - name: Contract smoke test
-        shell: bash
-        run: |
-          set -euo pipefail
-          BIN="bin/codex-audio${{ runner.os == 'Windows' && '.exe' || '' }}"
-          "$BIN" --version
-          "$BIN" --help > /dev/null
-          "$BIN" capabilities --json > capabilities.json
-          "$BIN" sound generate --help > /dev/null
-          set +e
-          "$BIN" auth status --json > auth-status.json
-          rc=$?
-          set -e
-          cat auth-status.json
-          # Contract-only builds exit 3 (not_implemented); a wired runtime exits 0
-          # (ok) or 4 (auth_error) on a runner that has no ~/.codex/auth.json.
-          case "$rc" in
-            0|3|4) ;;
-            *) echo "unexpected exit code for 'auth status --json': $rc"; exit 1;;
-          esac
-          if ! grep -q '"exit_code": '"$rc" auth-status.json; then
-            echo "meta.exit_code does not match the process exit code ($rc)"
-            exit 1
-          fi
-          if [ "$rc" -ne 0 ] && ! grep -q '"ok": false' auth-status.json; then
-            echo "a failing command must report ok=false"
-            exit 1
-          fi
-          if [ "$rc" -eq 0 ] && ! grep -q '"ok": true' auth-status.json; then
-            echo "a succeeding command must report ok=true"
-            exit 1
-          fi
-          echo "smoke ok (auth status exit $rc)"
 
       - name: Cross-compile all targets
         if: matrix.os == 'ubuntu-latest'

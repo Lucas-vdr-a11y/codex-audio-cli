@@ -182,8 +182,6 @@ binary from a macOS/Linux machine.
 |---|---|
 | `make build` | build `bin/codex-audio` for this platform |
 | `make install` | `go install` into `$GOBIN` / `$GOPATH/bin` |
-| `make test` | `go test ./...` |
-| `make test-race` | race detector |
 | `make lint` | `gofmt` check + `go vet` |
 | `make smoke` | build + contract smoke checks on the binary |
 | `make dist` | cross-compile all six targets |
