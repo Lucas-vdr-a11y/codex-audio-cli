@@ -60,33 +60,55 @@ if ($env:GITHUB_TOKEN) {
     $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)"
 }
 
+$releaseUri = if ($Version) { "https://api.github.com/repos/$Repo/releases/tags/$Version" } else { "https://api.github.com/repos/$Repo/releases/latest" }
 if (-not $Version) {
     Write-Host "resolving the latest codex-audio release from $Repo"
-    try {
-        $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers
-    }
-    catch {
-        throw "could not read the latest release of $Repo; while the repository is private set GITHUB_TOKEN, or pass -Version <tag>: $($_.Exception.Message)"
-    }
-    $Version = $latest.tag_name
-    if (-not $Version) {
-        throw "no published release found for $Repo; releases are created from a v* tag - pass -Version <tag> if one exists"
-    }
 }
+try {
+    $release = Invoke-RestMethod -Uri $releaseUri -Headers $headers
+}
+catch {
+    if ($Version) {
+        throw "could not read release $Version of $Repo; check the tag name, or set GITHUB_TOKEN while the repository is private: $($_.Exception.Message)"
+    }
+    throw "no published release found for $Repo; while the repository is private set GITHUB_TOKEN, or pass -Version <tag>: $($_.Exception.Message)"
+}
+if (-not $release.tag_name) {
+    throw "no published release found for $Repo; releases are created from a v* tag"
+}
+$Version = $release.tag_name
+
+# Asset download URLs point at the API asset endpoint, which works for both
+# public and private repositories (the plain github.com download URL does not
+# accept a bearer token for private repositories).
+$assetUrl = @{}
+foreach ($a in $release.assets) { $assetUrl[$a.name] = $a.url }
 
 $archive = "${Binary}_windows_${arch}.zip"
-$base = "https://github.com/$Repo/releases/download/$Version"
+if (-not $assetUrl.ContainsKey($archive)) {
+    $names = ($release.assets | ForEach-Object { $_.name }) -join ' '
+    throw "release $Version has no asset named $archive (assets: $names)"
+}
+if (-not $assetUrl.ContainsKey('checksums.txt')) {
+    throw "release $Version has no checksums.txt asset"
+}
+
+$binHeaders = @{ 'User-Agent' = 'codex-audio-install'; 'Accept' = 'application/octet-stream' }
+if ($env:GITHUB_TOKEN) {
+    $binHeaders['Authorization'] = "Bearer $($env:GITHUB_TOKEN)"
+}
+
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("codex-audio-install-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 
 try {
     Write-Host "downloading $Binary $Version (windows/$arch)"
     try {
-        Invoke-WebRequest -Uri "$base/$archive" -OutFile (Join-Path $tmp $archive) -Headers $headers -UseBasicParsing
-        Invoke-WebRequest -Uri "$base/checksums.txt" -OutFile (Join-Path $tmp 'checksums.txt') -Headers $headers -UseBasicParsing
+        Invoke-WebRequest -Uri $assetUrl[$archive] -OutFile (Join-Path $tmp $archive) -Headers $binHeaders -UseBasicParsing
+        Invoke-WebRequest -Uri $assetUrl['checksums.txt'] -OutFile (Join-Path $tmp 'checksums.txt') -Headers $binHeaders -UseBasicParsing
     }
     catch {
-        throw "could not download $base/$archive; while the repository is private set GITHUB_TOKEN: $($_.Exception.Message)"
+        throw "could not download $archive from release ${Version}; while the repository is private set GITHUB_TOKEN: $($_.Exception.Message)"
     }
 
     $expected = $null
@@ -109,32 +131,41 @@ try {
 
     $extracted = Join-Path $tmp 'extracted'
     Expand-Archive -Path (Join-Path $tmp $archive) -DestinationPath $extracted -Force
-    $binary = Join-Path $extracted "$Binary.exe"
-    if (-not (Test-Path $binary)) {
-        throw "$archive does not contain $Binary.exe"
+    $exeName = "${Binary}.exe"
+    $exePath = Join-Path $extracted $exeName
+    if (-not (Test-Path $exePath)) {
+        throw "$archive does not contain $exeName"
     }
 
     New-Item -ItemType Directory -Path $Dir -Force | Out-Null
-    $target = Join-Path $Dir "$Binary.exe"
+    $target = Join-Path $Dir $exeName
     if (Test-Path $target) {
         Remove-Item -Path $target -Force
     }
-    Copy-Item -Path $binary -Destination $target -Force
+    Copy-Item -Path $exePath -Destination $target -Force
 
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    if (-not $userPath) { $userPath = '' }
-    $entries = $userPath -split ';' | Where-Object { $_ }
-    if ($entries -notcontains $Dir) {
-        $newPath = if ($userPath) { "$userPath;$Dir" } else { $Dir }
-        [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
-        Write-Host "added $Dir to your user PATH; open a new terminal to use it"
-    }
-    if (($env:Path -split ';') -notcontains $Dir) {
-        $env:Path = if ($env:Path) { "$env:Path;$Dir" } else { $Dir }
+    if ($env:OS -eq 'Windows_NT') {
+        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        if (-not $userPath) { $userPath = '' }
+        $entries = $userPath -split ';' | Where-Object { $_ }
+        if ($entries -notcontains $Dir) {
+            $newPath = if ($userPath) { "$userPath;$Dir" } else { $Dir }
+            [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+            Write-Host "added $Dir to your user PATH; open a new terminal to use it"
+        }
+        if (($env:Path -split ';') -notcontains $Dir) {
+            $env:Path = if ($env:Path) { "$env:Path;$Dir" } else { $Dir }
+        }
     }
 
-    $installed = & $target --version
-    Write-Host "installed $installed -> $target"
+    $installed = $null
+    try { $installed = & $target --version } catch { $installed = $null }
+    if ($installed) {
+        Write-Host "installed $installed -> $target"
+    }
+    else {
+        Write-Host "installed $Version -> $target"
+    }
 }
 finally {
     Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue

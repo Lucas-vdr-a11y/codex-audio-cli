@@ -90,59 +90,76 @@ arm64 | aarch64) arch=arm64 ;;
 esac
 
 if command -v curl >/dev/null 2>&1; then
-	fetch() {
+	api_get() {
 		if [ -n "${GITHUB_TOKEN:-}" ]; then
 			curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" "$1"
 		else
 			curl -fsSL -H "Accept: application/vnd.github+json" "$1"
 		fi
 	}
-	download() {
+	api_download() {
 		if [ -n "${GITHUB_TOKEN:-}" ]; then
 			curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/octet-stream" -o "$2" "$1"
 		else
-			curl -fsSL -o "$2" "$1"
+			curl -fsSL -H "Accept: application/octet-stream" -o "$2" "$1"
 		fi
 	}
 elif command -v wget >/dev/null 2>&1; then
-	fetch() {
+	api_get() {
 		if [ -n "${GITHUB_TOKEN:-}" ]; then
 			wget -qO- --header="Authorization: Bearer ${GITHUB_TOKEN}" --header="Accept: application/vnd.github+json" "$1"
 		else
 			wget -qO- --header="Accept: application/vnd.github+json" "$1"
 		fi
 	}
-	download() {
+	api_download() {
 		if [ -n "${GITHUB_TOKEN:-}" ]; then
-			wget -qO "$2" --header="Authorization: Bearer ${GITHUB_TOKEN}" "$1"
+			wget -qO "$2" --header="Authorization: Bearer ${GITHUB_TOKEN}" --header="Accept: application/octet-stream" "$1"
 		else
-			wget -qO "$2" "$1"
+			wget -qO "$2" --header="Accept: application/octet-stream" "$1"
 		fi
 	}
 else
 	die "neither curl nor wget is available"
 fi
 
-if [ -z "${VERSION}" ]; then
-	info "resolving the latest codex-audio release from ${REPO}"
-	latest_json="$(fetch "https://api.github.com/repos/${REPO}/releases/latest")" ||
-		die "could not read the latest release of ${REPO}; while the repository is private set GITHUB_TOKEN, or pass --version <tag>"
-	VERSION="$(printf '%s\n' "${latest_json}" | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
-	[ -n "${VERSION}" ] || die "no published release found for ${REPO}; releases are created from a v* tag - pass --version <tag> if one exists"
-fi
-
-archive="${BINARY}_${os}_${arch}.tar.gz"
-base="https://github.com/${REPO}/releases/download/${VERSION}"
-
 tmp="$(mktemp -d)"
 cleanup() { rm -rf "${tmp}"; }
 trap cleanup EXIT
 
+if [ -z "${VERSION}" ]; then
+	info "resolving the latest codex-audio release from ${REPO}"
+	api_get "https://api.github.com/repos/${REPO}/releases/latest" >"${tmp}/release.json" ||
+		die "no published release found for ${REPO}; while the repository is private set GITHUB_TOKEN, or pass --version <tag>"
+else
+	api_get "https://api.github.com/repos/${REPO}/releases/tags/${VERSION}" >"${tmp}/release.json" ||
+		die "could not read release ${VERSION} of ${REPO}; check the tag name, or set GITHUB_TOKEN while the repository is private"
+fi
+
+VERSION="$(sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "${tmp}/release.json" | head -n 1)"
+[ -n "${VERSION}" ] || die "no published release found for ${REPO}; releases are created from a v* tag"
+
+# Asset download URLs point at the API asset endpoint, which works for both
+# public and private repositories (the plain github.com download URL does not
+# accept a bearer token for private repositories).
+asset_url() {
+	awk -v want="$2" '
+		/"url":/ { line = $0; sub(/^.*"url": *"/, "", line); sub(/".*$/, "", line); last = line }
+		/"name":/ { line = $0; sub(/^.*"name": *"/, "", line); sub(/".*$/, "", line); if (line == want) { print last; exit } }
+	' "$1"
+}
+
+archive="${BINARY}_${os}_${arch}.tar.gz"
+archive_url="$(asset_url "${tmp}/release.json" "${archive}")"
+checksums_url="$(asset_url "${tmp}/release.json" "checksums.txt")"
+[ -n "${archive_url}" ] || die "release ${VERSION} has no asset named ${archive} (assets: $(sed -n 's/^[[:space:]]*"name":[[:space:]]*"\([^"]*\)".*/\1/p' "${tmp}/release.json" | paste -sd' ' -))"
+[ -n "${checksums_url}" ] || die "release ${VERSION} has no checksums.txt asset"
+
 info "downloading ${BINARY} ${VERSION} (${os}/${arch})"
-download "${base}/${archive}" "${tmp}/${archive}" ||
-	die "could not download ${base}/${archive}; while the repository is private set GITHUB_TOKEN"
-download "${base}/checksums.txt" "${tmp}/checksums.txt" ||
-	die "could not download ${base}/checksums.txt"
+api_download "${archive_url}" "${tmp}/${archive}" ||
+	die "could not download ${archive} from release ${VERSION}; while the repository is private set GITHUB_TOKEN"
+api_download "${checksums_url}" "${tmp}/checksums.txt" ||
+	die "could not download checksums.txt from release ${VERSION}"
 
 expected="$(awk -v f="${archive}" '$2 == f { print tolower($1) }' "${tmp}/checksums.txt" | head -n 1)"
 [ -n "${expected}" ] || die "checksums.txt for ${VERSION} has no entry for ${archive}"
