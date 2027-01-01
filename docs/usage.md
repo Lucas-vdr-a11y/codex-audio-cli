@@ -5,12 +5,10 @@ configuration model, the JSON envelope, exit codes and worked examples. For an a
 condensed version see [../SKILL.md](../SKILL.md); for the normative CLI contract see
 [cli-contract.md](cli-contract.md).
 
-> **Implementation status.** The command tree, parser, help, `--version` and
-> `capabilities --json` are live. The auth, protocol, sound and voices handlers are still being
-> wired up; until they land, every command that needs the service validates its arguments and
-> then returns `not_implemented` (exit 3). Details that the contract leaves to the protocol
-> layer (accepted `--format` values, `--set` keys, polling interval, file naming, token cache
-> location) are marked where they are described — verify against the binary before release.
+> **Implementation status.** The runtime is wired against the real Sound service:
+> `sound generate/continue/status/get/download/history`, `voices design/list/get/preview/save/search`
+> and `auth status` are live. `sections`, `transcript` and `usage` return `not_implemented`
+> (exit 3) because the service exposes no data source for them.
 
 ---
 
@@ -41,7 +39,7 @@ codex-audio --help | --version
 |---|---|---|---|
 | `--json` | bool | false | Emit one JSON envelope on stdout for success **and** failure; stderr stays empty. |
 | `-q`, `--quiet` | bool | false | Suppress human-readable progress/success text. Errors and the JSON envelope still print. |
-| `--out <path>` | path | current directory | Where produced files go (file or directory, per command). |
+| `--out <path>` | path | current directory | Where produced files go. An existing directory receives `<type>-<duration>s-<12hex>.wav` + `.dat` (the type prefix is `music` for every `--type`); a path that does not exist yet is treated as a file path, so `--out ./audio` writes an extensionless file `./audio` plus `./audio.dat`. Create the folder first (`mkdir -p audio`) to get named files inside it. |
 | `--auth-file <path>` | path | `~/.codex/auth.json` | Codex credentials file to read (read-only). |
 | `--api-base <url>` | string | pinned default backend | Override the backend base URL. Never echoed in output. |
 | `--timeout <duration>` | duration | `10m` | Wall-clock budget for the whole command, including polling. Go duration syntax. |
@@ -297,7 +295,7 @@ quota; created voices cannot be deleted through the service.
 |---|---|---|---|
 | `--limit` | int | 50 | max voices |
 | `--cursor` | string | — | opaque cursor |
-| `--source` | enum | `all` | `all`, `service`, `custom` |
+| `--source` | enum | `all` | `all`, `service` (Sound catalog / VoiceCaster), `custom` (personal voices created on the service for this account; locally saved short names are not listed) |
 
 `Voice` = `{id, name, source, description?, tags?, created_at?}` with
 `source ∈ {service, custom}`.

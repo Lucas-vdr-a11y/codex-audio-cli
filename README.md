@@ -172,11 +172,11 @@ New commands start in `internal/spec`, which automatically gives them help, vali
 
 - [x] CLI contract, repo skeleton, build/lint/test/CI, `--help`, `--version`, `capabilities --json`
 - [x] Documentation: SKILL.md, usage, install, authentication, troubleshooting, limits, changelog
-- [ ] Auth layer: read `auth.json`, expiry, refresh, redaction
-- [ ] Protocol client for the Sound service
-- [ ] `sound generate/continue/status/get/download/history`
-- [ ] `voices design/list/get/preview/save/search`
-- [ ] `sections`, `transcript`, `usage`
+- [x] Auth layer: read `auth.json`, expiry, refresh, redaction
+- [x] Protocol client for the Sound service
+- [x] `sound generate/continue/status/get/download/history`
+- [x] `voices design/list/get/preview/save/search`
+- [x] `sections`, `transcript`, `usage` (return `not_implemented`, exit 3: no service data source)
 - [x] Release workflow (tag-driven archives + checksums) and installer scripts
 - [ ] Live-service test suite (opt-in) and first tagged release
 
