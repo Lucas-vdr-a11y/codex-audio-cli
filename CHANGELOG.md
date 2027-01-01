@@ -8,6 +8,14 @@ until the first tagged release.
 
 ## [Unreleased]
 
+### Added
+
+- Project-scoped integration for coding agents: `AGENTS.md`, `CLAUDE.md` + `.claude/skills/codex-audio/`,
+  `GEMINI.md`, `.github/copilot-instructions.md`, `.github/instructions/codex-audio.instructions.md`,
+  `.cursor/rules/codex-audio.mdc`, `.windsurf/rules/codex-audio.md`, `.clinerules/codex-audio.md`,
+  `.roo/rules/codex-audio.md`, `.kilocode/rules/codex-audio.md`, `.continue/rules/codex-audio.md`,
+  `.amazonq/rules/codex-audio.md`, `.junie/guidelines.md`, `CONVENTIONS.md`, `.rules`, `.goosehints`.
+
 ### Fixed
 
 - `sound get <id>` now returns the full `SoundGeneration` for a generation made through this CLI:

@@ -193,6 +193,33 @@ New commands start in `internal/spec`, which automatically gives them help, vali
 - [x] Live end-to-end test suite (opt-in: `CODEX_AUDIO_LIVE=1`, `make test-live`)
 - [ ] First tagged release
 
+## Using with coding agents
+
+The skill is project-scoped: nothing is installed globally. The repo carries the guide for every
+common coding agent, each pointing at [SKILL.md](SKILL.md):
+
+| Agent | File |
+|---|---|
+| Claude Code | `CLAUDE.md`, `.claude/skills/codex-audio/SKILL.md` |
+| Codex CLI, OpenCode, Amp, Warp and other AGENTS.md readers | `AGENTS.md` |
+| Gemini CLI | `GEMINI.md` |
+| GitHub Copilot | `.github/copilot-instructions.md`, `.github/instructions/codex-audio.instructions.md` |
+| Cursor | `.cursor/rules/codex-audio.mdc` |
+| Windsurf | `.windsurf/rules/codex-audio.md` |
+| Cline | `.clinerules/codex-audio.md` |
+| Roo Code | `.roo/rules/codex-audio.md` |
+| Kilo Code | `.kilocode/rules/codex-audio.md` |
+| Continue | `.continue/rules/codex-audio.md` |
+| Amazon Q Developer | `.amazonq/rules/codex-audio.md` |
+| JetBrains Junie | `.junie/guidelines.md` |
+| Aider | `CONVENTIONS.md` |
+| Zed | `.rules` |
+| Goose | `.goosehints` |
+
+Build the binary locally with `make build` (it stays in `./bin/codex-audio`) or let the agent call
+`scripts/install.sh` if it needs it on PATH. The CLI itself discovers everything with
+`codex-audio capabilities --json`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
