@@ -1,0 +1,20 @@
+# build output
+/bin/
+/dist/
+*.exe
+*.test
+coverage.out
+
+# local scratch and editor state
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# never commit credentials or generated audio
+auth.json
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.opus
