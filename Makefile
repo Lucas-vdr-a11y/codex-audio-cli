@@ -56,7 +56,7 @@ smoke: build ## Run the contract smoke checks against the built binary
 	./$(BIN_DIR)/$(BINARY)$(EXE) --help > /dev/null
 	./$(BIN_DIR)/$(BINARY)$(EXE) capabilities --json > /dev/null
 	@./$(BIN_DIR)/$(BINARY)$(EXE) auth status --json > /dev/null; rc=$$?; \
-	  if [ $$rc -eq 3 ]; then echo "auth status -> not_implemented (exit 3) OK"; else echo "expected exit 3, got $$rc"; exit 1; fi
+	  if [ $$rc -eq 0 ] || [ $$rc -eq 4 ]; then echo "auth status -> exit $$rc OK"; else echo "unexpected auth status exit $$rc"; exit 1; fi
 
 dist: ## Cross-compile release binaries into dist/ (darwin, linux, windows; amd64, arm64)
 	@for os in darwin linux windows; do for arch in amd64 arm64; do \

@@ -203,78 +203,56 @@ func TestCapabilitiesText(t *testing.T) {
 	}
 }
 
-func TestAuthStatusNotImplemented(t *testing.T) {
-	code, out, errOut := run(t, "auth", "status", "--json")
-	if code != 3 {
-		t.Fatalf("exit code = %d, want 3", code)
+func TestAuthStatusMissingFile(t *testing.T) {
+	code, out, errOut := run(t, "auth", "status", "--auth-file", "/tmp/codex-audio-does-not-exist.json", "--json")
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
 	}
 	if errOut != "" {
 		t.Errorf("JSON mode must not write to stderr, got %q", errOut)
 	}
 	e := decode(t, out)
-	if e.OK || e.Command != "auth.status" || e.Error == nil {
+	if !e.OK || e.Command != "auth.status" {
 		t.Fatalf("unexpected envelope: %+v", e)
 	}
-	if e.Error.Code != "not_implemented" || e.Error.Retryable || e.Error.Hint == "" {
-		t.Fatalf("unexpected error body: %+v", e.Error)
+	if e.Data["authenticated"] != false || e.Data["auth_file_exists"] != false {
+		t.Fatalf("missing auth file should report unauthenticated: %+v", e.Data)
 	}
-	if e.Meta.ExitCode != 3 {
-		t.Errorf("meta.exit_code = %d, want 3", e.Meta.ExitCode)
+	if e.Meta.ExitCode != 0 {
+		t.Errorf("meta.exit_code = %d, want 0", e.Meta.ExitCode)
 	}
 
-	code, out, errOut = run(t, "auth", "status")
-	if code != 3 || out != "" {
-		t.Fatalf("text mode: code=%d stdout=%q", code, out)
-	}
-	if !strings.Contains(errOut, "not_implemented") {
-		t.Fatalf("stderr = %q", errOut)
+	code, out, errOut = run(t, "auth", "status", "--auth-file", "/tmp/codex-audio-does-not-exist.json")
+	if code != 0 || errOut != "" || !strings.Contains(out, "authenticated: false") {
+		t.Fatalf("text mode: code=%d stderr=%q stdout=%q", code, errOut, out)
 	}
 }
 
-func TestAllPlannedCommandsReportNotImplemented(t *testing.T) {
+func TestEveryLeafCommandHasHandler(t *testing.T) {
 	root := spec.Tree()
 	checked := 0
 	spec.Walk(root, func(c *spec.Command) {
-		if c.Status() != "planned" {
+		if len(c.Subcommands) > 0 {
 			return
 		}
-		args := append(strings.Fields(c.Path), "--json")
-		if c.Path == "sound generate" {
-			args = append(args, "--prompt", "x")
-		}
-		for _, a := range c.Args {
-			if a.Required {
-				args = append(args, "test-id")
-			}
-		}
-		for _, f := range c.Flags {
-			if !f.Required {
-				continue
-			}
-			switch f.Kind {
-			case spec.KindEnum:
-				args = append(args, "--"+f.Name, f.Enum[0])
-			case spec.KindInt, spec.KindFloat:
-				args = append(args, "--"+f.Name, "1")
-			case spec.KindBool:
-				args = append(args, "--"+f.Name)
-			default:
-				args = append(args, "--"+f.Name, "x")
-			}
-		}
-		code, out, errOut := run(t, args...)
-		if code != 3 {
-			t.Errorf("%v: exit=%d stderr=%q stdout=%s", args, code, errOut, out)
+		if c.Handler == "" {
+			t.Errorf("%s has no handler", c.Path)
 			return
 		}
-		e := decode(t, out)
-		if e.OK || e.Error == nil || e.Error.Code != "not_implemented" {
-			t.Errorf("%v: unexpected envelope %+v", args, e)
+		if c.Status() != "implemented" {
+			t.Errorf("%s status = %q, want implemented", c.Path, c.Status())
+		}
+		if strings.HasPrefix(string(c.Handler), "builtin.") {
+			checked++
+			return
+		}
+		if _, ok := handlers[string(c.Handler)]; !ok {
+			t.Errorf("%s handler %q is not registered", c.Path, c.Handler)
 		}
 		checked++
 	})
-	if checked < 15 {
-		t.Fatalf("only checked %d planned commands", checked)
+	if checked < 16 {
+		t.Fatalf("only checked %d commands", checked)
 	}
 }
 
@@ -312,31 +290,27 @@ func TestAliasesResolve(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "codex-audio sound continue") {
 		t.Fatalf("extend alias: code=%d out=%q", code, out)
 	}
-	code, out, _ = run(t, "sound", "search", "--json")
-	if code != 3 {
-		t.Fatalf("search alias: code=%d", code)
-	}
-	e := decode(t, out)
-	if e.Command != "sound.history" {
-		t.Fatalf("search alias mapped to %q", e.Command)
+	code, out, _ = run(t, "sound", "search", "--help")
+	if code != 0 || !strings.Contains(out, "codex-audio sound history") {
+		t.Fatalf("search alias: code=%d out=%q", code, out)
 	}
 }
 
 func TestGlobalFlagsAfterCommand(t *testing.T) {
 	code, out, _ := run(t, "auth", "status", "--auth-file", "/tmp/none.json", "--timeout", "30s", "--json")
-	if code != 3 {
+	if code != 0 {
 		t.Fatalf("exit=%d out=%s", code, out)
 	}
-	code, out, errOut := run(t, "--json", "auth", "status")
-	if code != 3 || errOut != "" {
+	code, out, errOut := run(t, "--json", "auth", "status", "--auth-file", "/tmp/none.json")
+	if code != 0 || errOut != "" {
 		t.Fatalf("global flag before command: exit=%d stderr=%q", code, errOut)
 	}
 	decode(t, out)
 }
 
 func TestQuietDoesNotSuppressErrors(t *testing.T) {
-	code, _, errOut := run(t, "--quiet", "auth", "status")
-	if code != 3 || !strings.Contains(errOut, "not_implemented") {
+	code, _, errOut := run(t, "--quiet", "sound", "status")
+	if code != 2 || !strings.Contains(errOut, "usage_error") {
 		t.Fatalf("exit=%d stderr=%q", code, errOut)
 	}
 }

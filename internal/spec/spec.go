@@ -44,6 +44,23 @@ type Handler string
 const (
 	HandlerVersion      Handler = "builtin.version"
 	HandlerCapabilities Handler = "builtin.capabilities"
+
+	HandlerAuthStatus    Handler = "auth.status"
+	HandlerSoundGenerate Handler = "sound.generate"
+	HandlerSoundContinue Handler = "sound.continue"
+	HandlerSoundStatus   Handler = "sound.status"
+	HandlerSoundGet      Handler = "sound.get"
+	HandlerSoundDownload Handler = "sound.download"
+	HandlerSoundHistory  Handler = "sound.history"
+	HandlerVoicesDesign  Handler = "voices.design"
+	HandlerVoicesList    Handler = "voices.list"
+	HandlerVoicesGet     Handler = "voices.get"
+	HandlerVoicesPreview Handler = "voices.preview"
+	HandlerVoicesSave    Handler = "voices.save"
+	HandlerVoicesSearch  Handler = "voices.search"
+	HandlerSections      Handler = "sections"
+	HandlerTranscript    Handler = "transcript"
+	HandlerUsage         Handler = "usage"
 )
 
 // Command is one node of the command tree.
@@ -155,6 +172,7 @@ func Tree() *Command {
 						Summary:     "Report whether usable Codex credentials are present, who they belong to, and when they expire.",
 						Description: "Reads the auth file, checks the token shape and expiry, and reports account and plan metadata when they are present. Never prints the token, refresh token or cookie values; only whether they exist and when they expire. Reports not_implemented until the auth layer lands.",
 						Output:      "AuthStatus",
+						Handler:     HandlerAuthStatus,
 					},
 				},
 			},
@@ -173,6 +191,7 @@ func Tree() *Command {
 						Mutates:     true,
 						WritesFiles: true,
 						Output:      "SoundGeneration",
+						Handler:     HandlerSoundGenerate,
 						Flags: []Flag{
 							typeEnum(),
 							{Name: "prompt", Short: "p", Kind: KindString, Description: "Text description of the audio to generate. Required unless --prompt-file is given.", Required: false},
@@ -200,6 +219,7 @@ func Tree() *Command {
 						Mutates:     true,
 						WritesFiles: true,
 						Output:      "SoundGeneration",
+						Handler:     HandlerSoundContinue,
 						Flags: []Flag{
 							{Name: "prompt", Short: "p", Kind: KindString, Description: "Additional direction for the continuation. Optional; defaults to continuing in the same direction."},
 							{Name: "duration", Kind: KindFloat, Description: "Duration in seconds of the extension."},
@@ -218,6 +238,7 @@ func Tree() *Command {
 						Args:    []Arg{{Name: "id", Required: true, Description: "Generation id."}},
 						Network: true,
 						Output:  "JobStatus",
+						Handler: HandlerSoundStatus,
 					},
 					{
 						Name:    "get",
@@ -226,6 +247,7 @@ func Tree() *Command {
 						Args:    []Arg{{Name: "id", Required: true, Description: "Generation id."}},
 						Network: true,
 						Output:  "SoundGeneration",
+						Handler: HandlerSoundGet,
 					},
 					{
 						Name:        "download",
@@ -236,6 +258,7 @@ func Tree() *Command {
 						Network:     true,
 						WritesFiles: true,
 						Output:      "DownloadResult",
+						Handler:     HandlerSoundDownload,
 						Flags: []Flag{
 							{Name: "force", Kind: KindBool, Default: false, Description: "Overwrite an existing file."},
 						},
@@ -248,6 +271,7 @@ func Tree() *Command {
 						Description: "Returns one page of past generations with a cursor for the next page. Filter by --query (free text), --type and --status.",
 						Network:     true,
 						Output:      "HistoryPage",
+						Handler:     HandlerSoundHistory,
 						Flags: []Flag{
 							{Name: "query", Kind: KindString, Description: "Free-text search over prompts and names."},
 							{Name: "type", Kind: KindEnum, Enum: []string{"music", "sfx", "ambience", "speech"}, Description: "Only return generations of this type."},
@@ -271,6 +295,7 @@ func Tree() *Command {
 						Network: true,
 						Mutates: true,
 						Output:  "VoiceDesign",
+						Handler: HandlerVoicesDesign,
 						Flags: []Flag{
 							{Name: "prompt", Short: "p", Kind: KindString, Required: true, Description: "Text description of the voice (age, timbre, accent, delivery)."},
 							{Name: "name", Kind: KindString, Description: "Local name for the designed voice so it can be reused via --voice."},
@@ -285,6 +310,7 @@ func Tree() *Command {
 						Summary: "List the service's available voices (and locally saved custom voices).",
 						Network: true,
 						Output:  "VoiceList",
+						Handler: HandlerVoicesList,
 						Flags: []Flag{
 							{Name: "limit", Kind: KindInt, Default: 50, Description: "Maximum number of voices to return."},
 							{Name: "cursor", Kind: KindString, Description: "Opaque cursor from a previous page."},
@@ -298,6 +324,7 @@ func Tree() *Command {
 						Args:    []Arg{{Name: "id", Required: true, Description: "Voice id."}},
 						Network: true,
 						Output:  "Voice",
+						Handler: HandlerVoicesGet,
 					},
 					{
 						Name:        "preview",
@@ -309,6 +336,7 @@ func Tree() *Command {
 						Mutates:     true,
 						WritesFiles: true,
 						Output:      "DownloadResult",
+						Handler:     HandlerVoicesPreview,
 						Flags: []Flag{
 							{Name: "text", Kind: KindString, Description: "Text to speak. Defaults to the service's standard sample text."},
 							{Name: "format", Kind: KindString, Description: "Output container/codec; accepted values are pinned in specs/protocol.md."},
@@ -322,6 +350,7 @@ func Tree() *Command {
 						Description: "Stores a local alias (name -> voice id, plus the design prompt when known) in the CLI's local state so later `sound generate --type speech --voice <name>` calls resolve it.",
 						Args:        []Arg{{Name: "id", Required: true, Description: "Voice id (or designed voice id) to save."}},
 						Output:      "VoiceSaveResult",
+						Handler:     HandlerVoicesSave,
 						Flags: []Flag{
 							{Name: "name", Kind: KindString, Required: true, Description: "Short local name to save the voice under."},
 							{Name: "force", Kind: KindBool, Default: false, Description: "Replace an existing saved voice with the same name."},
@@ -333,6 +362,7 @@ func Tree() *Command {
 						Summary: "Search voices by name, description or tag.",
 						Network: true,
 						Output:  "VoiceList",
+						Handler: HandlerVoicesSearch,
 						Flags: []Flag{
 							{Name: "query", Kind: KindString, Required: true, Description: "Free-text query."},
 							{Name: "limit", Kind: KindInt, Default: 20, Description: "Maximum number of voices to return."},
@@ -349,6 +379,7 @@ func Tree() *Command {
 				Args:        []Arg{{Name: "id", Required: true, Description: "Generation id."}},
 				Network:     true,
 				Output:      "Sections",
+				Handler:     HandlerSections,
 			},
 			{
 				Name:        "transcript",
@@ -358,6 +389,7 @@ func Tree() *Command {
 				Args:        []Arg{{Name: "id", Required: true, Description: "Generation id."}},
 				Network:     true,
 				Output:      "Transcript",
+				Handler:     HandlerTranscript,
 				Flags: []Flag{
 					{Name: "words", Kind: KindBool, Default: false, Description: "Request word-level timing inside each segment when the service provides it."},
 				},
@@ -368,6 +400,7 @@ func Tree() *Command {
 				Summary: "Show Sound usage and remaining allowance for the authenticated account.",
 				Network: true,
 				Output:  "UsageReport",
+				Handler: HandlerUsage,
 			},
 		},
 	}

@@ -1,15 +1,19 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/Lucas-vdr-a11y/codex-audio-cli/internal/config"
 	"github.com/Lucas-vdr-a11y/codex-audio-cli/internal/errs"
 	"github.com/Lucas-vdr-a11y/codex-audio-cli/internal/spec"
 	"github.com/Lucas-vdr-a11y/codex-audio-cli/internal/version"
@@ -78,15 +82,52 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	// Contract-only command: report honestly instead of faking output.
-	err := errs.New(errs.NotImplemented,
-		fmt.Sprintf("`codex-audio %s` is not implemented yet", inv.Path)).
-		WithHint("this command is defined in the CLI contract but the Sound backend is not wired up in this build; see `codex-audio capabilities --json` for its schema")
-	err.Details = map[string]any{
-		"command": canonicalPath(inv.Node),
-		"status":  inv.Node.Status(),
-		"spec":    "specs/cli-contract.md",
+	if inv.Node.Handler == "" {
+		err := errs.New(errs.NotImplemented,
+			fmt.Sprintf("`codex-audio %s` is not implemented yet", inv.Path)).
+			WithHint("this command is defined in the CLI contract but has no handler in this build; see `codex-audio capabilities --json` for its schema")
+		err.Details = map[string]any{
+			"command": canonicalPath(inv.Node),
+			"status":  inv.Node.Status(),
+			"spec":    "specs/cli-contract.md",
+		}
+		return fail(stdout, stderr, jsonRequested(args), canonicalPath(inv.Node), err, start)
 	}
-	return fail(stdout, stderr, jsonRequested(args), canonicalPath(inv.Node), err, start)
+
+	cfg, cerr := config.Resolve(config.Input{Flags: inv.Flags, Provided: inv.Provided})
+	if cerr != nil {
+		return fail(stdout, stderr, jsonRequested(args), canonicalPath(inv.Node), cerr, start)
+	}
+	h, found := handlers[string(inv.Node.Handler)]
+	if !found {
+		err := errs.New(errs.NotImplemented,
+			fmt.Sprintf("`codex-audio %s` has no registered handler", inv.Path))
+		return fail(stdout, stderr, jsonRequested(args), canonicalPath(inv.Node), err, start)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout)
+	defer cancel()
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+	go func() {
+		select {
+		case <-sigCh:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	sess := &session{inv: inv, cfg: cfg, ctx: ctx}
+	data, text, herr := h(ctx, sess)
+	if herr != nil {
+		return fail(stdout, stderr, cfg.JSON || jsonRequested(args), canonicalPath(inv.Node), herr, start)
+	}
+	if text == nil {
+		text = func() string { return "" }
+	}
+	if cfg.Quiet {
+		text = func() string { return "" }
+	}
+	return ok(stdout, cfg.JSON || jsonRequested(args), canonicalPath(inv.Node), data, text, start)
 }
 
 func versionInfo() map[string]any {

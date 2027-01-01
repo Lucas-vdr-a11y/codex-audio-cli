@@ -2,7 +2,7 @@
 
 Standalone, agent-friendly CLI for the OpenAI Codex **Sound** audio-generation service (music, sound effects, ambience and speech) — one static binary, JSON in and JSON out, no OpenAI API key, no external audio provider.
 
-> **Status: v0.1, backend wiring in progress.** The command contract, parser, help, `--version` and `capabilities --json` are live. The auth, protocol and sound/voices handlers are being wired up; until they land, every network command parses and validates its arguments and then returns a structured `not_implemented` error (exit 3). Nothing is faked. See [docs/cli-contract.md](docs/cli-contract.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Status: v0.1, runtime wired.** Every command talks to the real Sound service through the ChatGPT-hosted MCP endpoint (`/backend-api/ps/mcp`) with your local Codex login. `sections`, `transcript` and `usage` have no data source in the service and return a clear `not_implemented` error (exit 3) instead of guessing. Nothing is faked. See [docs/cli-contract.md](docs/cli-contract.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 
@@ -74,19 +74,34 @@ More worked examples: [SKILL.md](SKILL.md) §8 and [docs/usage.md](docs/usage.md
 
 ## Command overview
 
-| Command | What it does |
-|---|---|
-| `sound generate` | Create audio (`--type music\|sfx\|ambience\|speech`, `--prompt`, `--duration`, `--format`, `--voice`, `--instrumental`, `--language`, `--seed`, `--set`) |
-| `sound continue` (`extend`) | Continue/extend an existing generation |
-| `sound status` / `sound get` | Poll state / fetch the full record |
-| `sound download` | Write a finished generation's audio to disk |
-| `sound history` (`search`) | List/search past generations |
-| `voices design\|list\|get\|preview\|save\|search` | Design custom voices, browse the catalog, preview, save locally, search |
-| `sections` / `transcript` | Structural breakdown and timed transcript of a generation |
-| `usage` | Allowance and consumption for the account |
-| `auth status` | Credential presence/expiry (never prints tokens) |
-| `capabilities` | Machine-readable contract for agents |
-| `version` | Version, commit, build date |
+| Command | Status | What it does |
+|---|---|---|
+| `sound generate` | live | Create audio (`--type music\|sfx\|ambience\|speech`, `--prompt`/`--prompt-file`, `--duration`, `--format wav`, `--voice`, `--instrumental`, `--language`, `--seed`, `--set`) |
+| `sound continue` (`extend`) | live | Continue from a generation's `.dat` state (uploaded automatically) or from a `voice_...` id for speech |
+| `sound status` / `sound get` | live | Poll state / fetch the full record |
+| `sound download` | live | Write a finished generation's WAV (and its `.dat`) to disk |
+| `sound history` (`search`) | live | List/search past generations; `--query` and `--status` filter client-side |
+| `voices design` | live | Create a saved synthetic voice (`create_voice`) |
+| `voices list` | live | Personal voices (`--source custom`), the VoiceCaster catalog (`--source service`) or both |
+| `voices get` | live | Voice metadata |
+| `voices preview` | live | VoiceCaster audition WAV, or a short generated speech sample for other voices |
+| `voices save` | live (local) | Save a voice id under a short local name for `--voice` |
+| `voices search` | live | Search the VoiceCaster catalog and personal voices |
+| `sections` | not supported by service | Returns `not_implemented` (exit 3); the service reports no section breakdown |
+| `transcript` | not supported by service | Returns `not_implemented` (exit 3); the service returns no transcript |
+| `usage` | not supported by service | Returns `not_implemented` (exit 3); the service exposes no usage endpoint |
+| `auth status` | live | Credential presence/expiry (never prints tokens) |
+| `capabilities` | live | Machine-readable contract for agents |
+| `version` | live | Version, commit, build date |
+
+### How the CLI maps onto the Sound tools
+
+- `sound generate` → `sound.generate_audio`; `--type` becomes a caption keyword (`music`, `sound effect`, `ambience`, `speech`) and `--instrumental` adds `instrumental`. `--type speech` routes to `sound.extend_audio` with `--voice`, because the service rejects speech without a voice id.
+- `--set key=value` passes raw provider parameters (`caption.genres`, `caption.keywords`, `caption.instruments`, `caption.language`, `seconds`, `seed`, `transcript`, `transcript_mode`, `sections`, `sampling.*`, `retry_task_id`). Values are parsed as JSON when possible.
+- `sound continue <generation-id>` fetches the generation's `.dat` continuation state, uploads it through the Codex file flow and calls `sound.extend_audio` with `source_state`. `sound continue voice_...` extends with `voice_id` instead. `--from-seconds` is folded into the caption because the service has no time offset field.
+- Only WAV is produced by the service (48 kHz); `--format` accepts `wav`.
+- `--no-wait` returns the task id immediately when the service answers with a pending receipt; generations usually complete synchronously in one call.
+- Generation output downloads both the WAV and its `.dat` continuation file unless `--no-download` is set.
 
 Global flags on every command: `--json`, `--quiet`, `--out`, `--auth-file`, `--api-base`, `--timeout`, `--help`, `--version`.
 
@@ -96,7 +111,7 @@ With `--json`, stdout is exactly one JSON document (success or failure) and stde
 
 ```json
 { "ok": true, "command": "sound.generate", "data": { }, "meta": { "cli_version": "0.1.0", "elapsed_ms": 12, "exit_code": 0 } }
-{ "ok": false, "command": "auth.status", "error": { "code": "not_implemented", "message": "…", "hint": "…", "retryable": false }, "meta": { "exit_code": 3 } }
+{ "ok": false, "command": "sound.get", "error": { "code": "not_found", "message": "…", "retryable": false, "details": { "upstream_status": 404 } }, "meta": { "exit_code": 6 } }
 ```
 
 Exit codes: `0` ok · `1` internal · `2` usage · `3` not implemented · `4` auth · `5` permission · `6` not found · `7` rate limited · `8` network/timeout · `9` service/generation failed · `10` protocol · `11` conflict · `130` interrupted.
