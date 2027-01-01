@@ -20,7 +20,7 @@ LDFLAGS := -s -w \
 	-X $(MODULE)/internal/version.Commit=$(COMMIT) \
 	-X $(MODULE)/internal/version.Date=$(DATE)
 
-.PHONY: all build install test test-race cover vet fmt fmt-check lint smoke dist clean help
+.PHONY: all build install test test-live test-race cover vet fmt fmt-check lint smoke dist clean help
 
 all: lint test build
 
@@ -32,6 +32,9 @@ install: ## go install into $GOBIN (or $GOPATH/bin)
 
 test: ## Run all tests
 	go test ./...
+
+test-live: ## Run the opt-in live end-to-end tests against the real Sound service (uses ~/.codex/auth.json and generation quota)
+	CODEX_AUDIO_LIVE=1 go test ./e2e -v -count=1 -timeout 30m
 
 test-race: ## Run tests with the race detector
 	go test -race ./...
