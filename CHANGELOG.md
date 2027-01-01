@@ -1,0 +1,73 @@
+# Changelog
+
+All notable changes to `codex-audio` are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
+uses [Semantic Versioning](https://semver.org/). Pre-release versions carry the `-dev` suffix
+until the first tagged release.
+
+## [Unreleased]
+
+### Added
+
+- Complete documentation set:
+  - `SKILL.md` — agent-oriented skill guide (install, auth check, every command and flag, JSON
+    envelope, exit codes, error handling, worked examples, limits, troubleshooting, security
+    rules).
+  - `docs/usage.md` — full user guide: invocation model, global flags, configuration and
+    environment, every command with flags and output schema, envelope, exit codes, examples.
+  - `docs/install.md` — installing the release binary and building from source on macOS, Linux
+    and Windows, `PATH` setup, verification, update and uninstall.
+  - `docs/authentication.md` — how the CLI uses `~/.codex/auth.json`, token refresh, the
+    CLI's own private token cache, secret-handling rules and auth failure codes.
+  - `docs/troubleshooting.md` — symptom- and exit-code-based troubleshooting.
+  - `docs/technical-limits.md` — service capabilities, 180 s cap, no cloning, SynthID
+    watermark, plan and quota limits, undocumented-endpoint and terms-of-service caveat.
+- `CHANGELOG.md` (this file).
+- `README.md`: documentation index, updated status and quickstart pointing at the new guides.
+
+### In progress
+
+- Runtime wiring of the Sound backend (auth, protocol client, `sound *`, `voices *`,
+  `sections`, `transcript`, `usage`). Until it lands, those commands parse and validate their
+  arguments and return `not_implemented` (exit 3). Wire-level details that the contract defers
+  to the protocol spec must be verified against the binary before release.
+
+## [0.1.0] - 2027-01-01 (skeleton)
+
+### Added
+
+- CLI contract as data in `internal/spec`: command tree, typed flags, enums, defaults, output
+  schemas, configuration model and auth model. Help text and `capabilities --json` are
+  generated from it.
+- Command tree: `version`, `capabilities`, `auth status`, `sound generate|continue|status|get|
+  download|history`, `voices design|list|get|preview|save|search`, `sections`, `transcript`,
+  `usage`, plus aliases `sound extend` and `sound search`.
+- Global flags `--json`, `--quiet/-q`, `--out`, `--auth-file`, `--api-base`, `--timeout`,
+  `--version`, `--help/-h`, accepted before or after the command.
+- Structured error model (`internal/errs`): error codes, exit-code table, `retryable` defaults,
+  hints and small `details` objects.
+- JSON output envelope for success and failure, with one JSON document on stdout and empty
+  stderr under `--json` (also via `CODEX_AUDIO_JSON=1`).
+- `capabilities [--json] [--command <path>]`: machine-readable contract with commands, flags,
+  envelopes, exit codes, error codes, configuration, auth model and output schemas.
+- Go build with no third-party dependencies: `Makefile` targets `build`, `install`, `test`,
+  `test-race`, `cover`, `vet`, `fmt`, `fmt-check`, `lint`, `smoke`, `dist`, `clean`, `help`.
+- GitHub Actions CI on ubuntu-latest, macos-latest and windows-latest: module tidy check,
+  `gofmt`, `go vet`, tests, build, contract smoke checks and cross-compilation of all six
+  targets.
+- Tag-driven release workflow (`.github/workflows/release.yml`): a `v*` tag builds the six
+  static binaries, packages checksummed archives (`codex-audio_<os>_<arch>.tar.gz` / `.zip`),
+  verifies the packaged Linux binary and publishes a GitHub release (prereleases for hyphenated
+  tags).
+- Installer scripts `scripts/install.sh` (macOS/Linux) and `scripts/install.ps1` (Windows):
+  download the matching archive, verify its sha256 against `checksums.txt` and install the
+  binary onto `PATH`.
+- `docs/cli-contract.md` — the published CLI contract (copy of the project spec).
+- MIT license and `CONTRIBUTING.md`.
+
+### Not yet implemented
+
+- Everything that talks to the Sound service: `auth status`, `sound *`, `voices *`, `sections`,
+  `transcript`, `usage`. These commands validate their arguments and then answer
+  `not_implemented` (exit 3). No placeholder results are produced.
