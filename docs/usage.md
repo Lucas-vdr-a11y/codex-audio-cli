@@ -228,7 +228,8 @@ Notes:
   binary.)
 - `--type speech` requires `--voice`. Spoken text comes from the prompt; acting directions can
   be written in square brackets, for example `[quietly] Good evening.`
-- The audio the service returns is a 48 kHz, 16-bit PCM stereo WAV.
+- The audio the service returns is a 48 kHz, 16-bit PCM stereo WAV. VoiceCaster voice previews
+  are the exception (48 kHz mono 32-bit float) — see §6.10.
 
 ### 6.2 `sound continue <id>` (alias `sound extend`) → `SoundGeneration`
 
@@ -315,14 +316,27 @@ No flags. Returns the voice metadata including `source` (`service` for the Voice
 
 ### 6.10 `voices preview <id>` → `DownloadResult`
 
-Renders a short speech sample with the voice and writes it under `--out`. This is a real,
-quota-consuming generation.
+Renders a short speech sample with the voice and writes it under `--out`.
 
 | Flag | Type | Notes |
 |---|---|---|
 | `--text` | string | text to speak; defaults to the service's sample text |
 | `--format` | string | output container |
 | `--force` | bool | overwrite an existing file |
+
+Two encodings come back depending on the voice:
+
+- **VoiceCaster catalog voice** (`voice_vc_…`, `source: service`): the service returns an inline
+  audition clip that is **48 kHz mono 32-bit IEEE float WAV (WAV format tag 3)** with `fact` and
+  `PEAK` chunks. No generation runs for these — the preview is served from the catalog.
+- **Personal voice** (`voices design`): there is no audition clip, so the CLI generates a short
+  speech sample instead. That is a real, quota-consuming generation and lands as the usual
+  **48 kHz stereo 16-bit PCM WAV (format 1)**.
+
+Generated clips (`sound generate`, `sound continue`) are always 48 kHz stereo PCM16. Any tool that
+consumes previews must therefore accept both encodings — walk the RIFF chunks and read the `fmt `
+chunk (format tag, channels, bit depth) instead of assuming PCM16. Convert locally with `ffmpeg`
+if downstream needs one format.
 
 ### 6.11 `voices save <id>` → `VoiceSaveResult`
 

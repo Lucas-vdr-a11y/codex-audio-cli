@@ -129,7 +129,8 @@ Full details: [docs/cli-contract.md](docs/cli-contract.md).
 ## Limits at a glance
 
 - Duration 0.1–180 s per generation (hard cap); prior state + extension ≤ 180 s.
-- Output is 48 kHz 16-bit stereo WAV; every clip carries a SynthID watermark.
+- Output is 48 kHz 16-bit stereo WAV; every clip carries a SynthID watermark. (VoiceCaster previews
+  come back as 48 kHz mono 32-bit float WAV instead — see [docs/usage.md](docs/usage.md) §6.10.)
 - No voice cloning, no audio uploads/editing, no songs/lyrics/singing, no artist imitation.
 - Available on paid ChatGPT plans from Go; each generation and voice creation counts toward the plan's allowance.
 - Not part of the public OpenAI API. See [docs/technical-limits.md](docs/technical-limits.md).
@@ -145,11 +146,22 @@ Config keys: `auth_file`, `api_base`, `timeout`, `out`, `json`, `quiet`.
 ```sh
 make help          # list targets
 make build         # bin/codex-audio
-make test          # go test ./...
+make test          # go test ./... — hermetic, no network or credentials
+make test-live     # opt-in live e2e suite against the real Sound service (costs quota)
 make lint          # gofmt check + go vet
 make smoke         # contract smoke checks against the built binary
 make dist          # cross-compile darwin/linux/windows x amd64/arm64
 ```
+
+`make test` is hermetic: `e2e/live_test.go` is gated by `CODEX_AUDIO_LIVE=1`, so every live test is
+skipped by default and the plain suite needs no network and no `~/.codex/auth.json`. `make test-live`
+turns the gate on (`CODEX_AUDIO_LIVE=1 go test ./e2e -v -count=1 -timeout 30m`), builds the binary,
+drives the real service with an isolated `CODEX_AUDIO_HOME`, and verifies the `--json` envelopes,
+exit codes, returned WAVs and `.dat` files across auth status, generation (music, sfx, ambience,
+speech with a designed voice), continuation, status/get/download, history and the voices commands.
+It makes about 8 real generation calls, so it consumes plan quota — run it deliberately, never in
+CI. For the WAV encoding differences between generated clips and voice previews, see
+[docs/usage.md](docs/usage.md) §6.10.
 
 CI runs the same checks on ubuntu-latest, macos-latest and windows-latest (`.github/workflows/ci.yml`).
 
@@ -178,7 +190,8 @@ New commands start in `internal/spec`, which automatically gives them help, vali
 - [x] `voices design/list/get/preview/save/search`
 - [x] `sections`, `transcript`, `usage` (return `not_implemented`, exit 3: no service data source)
 - [x] Release workflow (tag-driven archives + checksums) and installer scripts
-- [ ] Live-service test suite (opt-in) and first tagged release
+- [x] Live end-to-end test suite (opt-in: `CODEX_AUDIO_LIVE=1`, `make test-live`)
+- [ ] First tagged release
 
 ## License
 

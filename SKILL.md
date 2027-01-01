@@ -365,7 +365,16 @@ Render a short speech sample with a voice and save it under `--out`.
 | `--format` | string | output container |
 | `--force` | bool | overwrite an existing file |
 
-`<id>` is a voice id or a locally saved voice name. Consumes quota (it is a real generation).
+`<id>` is a voice id or a locally saved voice name.
+
+Output encoding differs by voice source, so inspect the WAV header rather than assuming PCM16:
+
+- VoiceCaster catalog voices (`voice_vc_…`, `source: service`) come back as an inline audition
+  clip: **48 kHz mono 32-bit IEEE float WAV (format tag 3)** with `fact`/`PEAK` chunks. No
+  generation is run for these.
+- Personal voices created with `voices design` have no audition clip, so the CLI falls back to a
+  short generated speech sample: a quota-consuming generation that returns the usual
+  **48 kHz stereo 16-bit PCM WAV (format 1)**.
 
 ### 7.12 `voices save <id>` → `VoiceSaveResult`
 
@@ -559,7 +568,7 @@ Library/Drive; longer for saved clips). Download what you need; ids can still be
 | Duration per generation | 0.1–180 s, 0.1 s granularity; 180 s is a hard cap |
 | Total with continuation | prior state + new clip ≤ 180 s (`duration_exceeded` if exceeded) |
 | Context on continuation | last 30 s of the prior audio; output is only the new segment |
-| Output audio | 48 kHz, 16-bit PCM stereo WAV from the service (≈ 192 kB/s) |
+| Output audio | 48 kHz stereo 16-bit PCM WAV for generations (≈ 192 kB/s); VoiceCaster previews are 48 kHz mono 32-bit float WAV (format 3) |
 | Prompt/description length | up to 4,000 characters |
 | Seed | 0 … 9007199254740991; similar, not guaranteed identical, takes |
 | Voices | service catalog + text-designed synthetic voices; **no cloning** from recordings |

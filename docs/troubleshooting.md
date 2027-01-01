@@ -84,6 +84,10 @@ Transport failure, or the whole command exceeded `--timeout` (default `10m`, inc
 - Raise the budget for long clips: `--timeout 20m`.
 - A timed-out generation may still finish on the server and still count toward usage. Keep the
   id and run `codex-audio sound status <id> --json` before generating again.
+- A signed download URL can occasionally fail with a retryable `network_error` (exit 8) **after
+  the task itself succeeded** — the generation is fine, only the transport to the signed URL
+  dropped. Retry the download with `codex-audio sound download <id> --out <dir> --json`; the CLI
+  re-signs the URL through `get_audio_result` on every attempt. Do not regenerate.
 - Retry only when `retryable` is `true`, with backoff.
 
 If an HTTP proxy is required in your network, configure it through your OS/tooling environment;
@@ -156,6 +160,13 @@ recording, and keep source plus extension within 180 s.
 
 Seeds produce similar, not bit-identical, takes. Use the seed to iterate on a sound, and keep the
 downloaded file for the exact take you want.
+
+### Download failed with `network_error` but the generation succeeded
+
+The service's signed download URL can drop mid-transfer; the CLI reports that as a retryable
+`network_error` (exit 8) even though the task is finished. Retry only the download with
+`codex-audio sound download <id> --out <dir> --json` — `get_audio_result` hands out a freshly
+signed URL each time. Regenerating would spend quota again for the same audio.
 
 ### File already exists
 

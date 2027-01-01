@@ -24,9 +24,22 @@ until the first tagged release.
 - `voices get <id>` now reports `source` (`service` or `custom`).
 - `sound history` items are documented and schema'd as a reduced listing record
   (`GenerationSummary`: id, status, prompt, created_at), matching what the service returns.
+- `scripts/install.sh` and `scripts/install.ps1` download release assets through the GitHub API,
+  so installs work from private repositories too.
 
 ### Added
 
+- `e2e/live_test.go` — opt-in live end-to-end suite against the real Sound service, gated by
+  `CODEX_AUDIO_LIVE=1` and run with `make test-live`. It builds the binary and verifies the
+  `--json` envelopes, exit codes, downloaded WAVs and `.dat` files across auth status, generation
+  (music, sfx, ambience, speech with a designed voice), continuation, status/get/download,
+  history and the voices commands, with a 12-call quota ceiling. Plain `make test` stays
+  hermetic: every live test is skipped without the gate, so no network or credentials are needed.
+- Documentation updates: README and CONTRIBUTING describe the live suite and how to run it
+  (about 8 real generation calls per run, quota-consuming); `docs/usage.md` and `SKILL.md`
+  document that VoiceCaster previews return 48 kHz mono 32-bit float WAV (format 3) while
+  generated clips are 48 kHz stereo PCM16; `docs/troubleshooting.md` explains retrying a failed
+  signed-URL download with `sound download <id>`.
 - Complete documentation set:
   - `SKILL.md` — agent-oriented skill guide (install, auth check, every command and flag, JSON
     envelope, exit codes, error handling, worked examples, limits, troubleshooting, security
@@ -43,12 +56,17 @@ until the first tagged release.
 - `CHANGELOG.md` (this file).
 - `README.md`: documentation index, updated status and quickstart pointing at the new guides.
 
-### In progress
+### Changed
 
-- Runtime wiring of the Sound backend (auth, protocol client, `sound *`, `voices *`,
-  `sections`, `transcript`, `usage`). Until it lands, those commands parse and validate their
-  arguments and return `not_implemented` (exit 3). Wire-level details that the contract defers
-  to the protocol spec must be verified against the binary before release.
+- Runtime wired to the real Sound service: the ChatGPT-hosted MCP endpoint
+  (`/backend-api/ps/mcp`), the `~/.codex/auth.json` credential flow with the CLI's own private
+  token cache, the Codex file upload used for `.dat` continuation state, and all 16 handlers
+  (`sound *`, `voices *`, `auth status`, plus `sections`, `transcript` and `usage` answering
+  `not_implemented`, exit 3). Contract docs and `SKILL.md` describe the live behaviour; the
+  current status is documented in README and `docs/usage.md`.
+- CI: the release workflow uses current artifact action releases.
+- `docs/cli-contract.md` and docs aligned with the wired runtime (`--out` behaviour, status,
+  `voices --source`).
 
 ## [0.1.0] - 2027-01-01 (skeleton)
 
