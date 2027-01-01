@@ -105,7 +105,7 @@ Highest precedence first:
 
 | Env var | Purpose |
 |---|---|
-| `CODEX_AUDIO_HOME` | Directory for `config.json` and `state.json`. Default `~/.config/codex-audio`. |
+| `CODEX_AUDIO_HOME` | Directory for `config.json`, `state.json` and `generations.json`. Default `~/.config/codex-audio`. |
 | `CODEX_AUDIO_AUTH_FILE` | Path to Codex `auth.json`. |
 | `CODEX_AUDIO_API_BASE` | Backend base URL. |
 | `CODEX_AUDIO_TIMEOUT` | Default timeout, e.g. `10m`. |
@@ -113,7 +113,7 @@ Highest precedence first:
 | `CODEX_AUDIO_JSON` | `1`/`true` behaves like `--json` (also honoured when argument parsing fails). |
 | `NO_COLOR` | Standard; disables ANSI styling. |
 
-Config file keys: `auth_file`, `api_base`, `timeout`, `out`, `json`, `quiet`. Unknown keys are rejected with `usage_error` so typos surface immediately. `state.json` holds only locally saved custom voices (name → voice id) and small CLI state; it is written only by `voices save` and `voices design --save`.
+Config file keys: `auth_file`, `api_base`, `timeout`, `out`, `json`, `quiet`. Unknown keys are rejected with `usage_error` so typos surface immediately. `state.json` holds only locally saved custom voices (name → voice id) and small CLI state; it is written only by `voices save` and `voices design --save`. `generations.json` holds the metadata of generations created through this CLI so `sound get` returns the full record; it is written only by `sound generate`, `sound continue` and `voices preview`.
 
 Live precedence implementation belongs to `internal/config` in Wave 2; the skeleton publishes the model through `capabilities --json` (`config`).
 
@@ -155,7 +155,7 @@ No flags. `{id, status, progress?, error?}`.
 
 ### `sound get <id>` → `SoundGeneration` (network)
 
-No flags. Full normalized record including `params` as accepted by the service.
+No flags. Merges the live service receipt with the metadata persisted at creation time (`type`, `prompt`, `voice`, `params`, `parent_id`). For ids this CLI did not create, fields the service does not report are omitted.
 
 ### `sound download <id>` → `DownloadResult` (network, writes files)
 
@@ -163,7 +163,7 @@ Flags: `--force`. Writes to `--out` (file or directory; default cwd, name derive
 
 ### `sound history` (alias `sound search`) → `HistoryPage` (network)
 
-Flags: `--query`, `--type` (enum, optional filter), `--status`, `--limit` (default 20), `--cursor`.
+Flags: `--query`, `--type` (enum, optional filter), `--status`, `--limit` (default 20), `--cursor`. Items are reduced listing records (`GenerationSummary`: `id`, `status`, `prompt?`, `created_at?`); use `sound get <id>` for the full record.
 
 ### `voices design` → `VoiceDesign` (network, mutating)
 
@@ -174,6 +174,8 @@ Flags: `-p/--prompt` (**required**), `--name`, `--sample-text`, `--save`, `--set
 Flags: `--limit` (50), `--cursor`, `--source` (`all|service|custom`).
 
 ### `voices get <id>` → `Voice` (network)
+
+No flags. One voice's metadata, including `source` (`service` or `custom`).
 
 ### `voices preview <id>` → `DownloadResult` (network, mutating, writes files)
 
@@ -292,10 +294,11 @@ Full JSON Schema fragments for every schema are in `capabilities --json` → `ou
 | `VersionInfo` | `version` (+ `commit`, `build_date`, `go_version`, `os`, `arch`) |
 | `Capabilities` | `schema_version` (currently `"1.0"`), `cli`, `commands` (+ `global_flags`, `envelopes`, `exit_codes`, `error_codes`, `config`, `auth`, `output_schemas`) |
 | `AuthStatus` | `authenticated`, `auth_file` (+ `auth_file_exists`, `account{email,plan,account_id}`, `token_present`, `expires_at`, `expired`, `refreshable`, `can_generate`) |
-| `SoundGeneration` | `id`, `type`, `status` (+ `prompt`, `parent_id`, `created_at`, `completed_at`, `duration_seconds`, `format`, `voice`, `instrumental`, `language`, `seed`, `params`, `files[]`, `error`) |
+| `SoundGeneration` | `id`, `status` (+ `type` when known, `prompt`, `parent_id`, `created_at`, `completed_at`, `duration_seconds`, `format`, `voice`, `instrumental`, `language`, `seed`, `params`, `files[]`, `error`) |
+| `GenerationSummary` | `id`, `status` (+ `prompt`, `created_at`) — one reduced listing item of `sound history` |
 | `JobStatus` | `id`, `status` (+ `progress`, `error`) |
 | `DownloadResult` | `path`, `bytes` (+ `id`, `format`, `duration_seconds`, `overwritten`) |
-| `HistoryPage` | `items[]`, `next_cursor` (+ `total`) |
+| `HistoryPage` | `items[]` (`GenerationSummary`), `next_cursor` (+ `total`) |
 | `Voice` | `id`, `name` (+ `source` service/custom, `description`, `tags`, `created_at`) |
 | `VoiceList` | `items[]` (+ `next_cursor`) |
 | `VoiceDesign` | `status` (+ `id`, `name`, `description`, `voice_id`, `saved`) |

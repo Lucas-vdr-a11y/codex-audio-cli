@@ -22,9 +22,31 @@ type voiceEntry struct {
 	VoiceID     string `json:"voice_id"`
 	ID          string `json:"id"`
 	Name        string `json:"name"`
+	Source      string `json:"source"`
 	Description string `json:"description"`
 	CreatedAt   string `json:"created_at"`
 	Preview     any    `json:"preview"`
+}
+
+// voiceSource normalises the service's source wording to the schema's enum.
+func voiceSource(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "personal", "custom":
+		return "custom"
+	case "voicecaster", "service":
+		return "service"
+	}
+	return ""
+}
+
+func voiceSourceFromID(id string) string {
+	if strings.HasPrefix(id, "voice_vc_") {
+		return "service"
+	}
+	if strings.HasPrefix(id, "voice_") {
+		return "custom"
+	}
+	return ""
 }
 
 type voicePayload struct {
@@ -131,9 +153,13 @@ func (c *Client) GetVoice(ctx context.Context, id string, includePreview bool) (
 				v.ID = vid
 			}
 			v.Name = voiceName(ve, v.ID)
+			v.Source = voiceSource(ve.Source)
 			v.Description = ve.Description
 			v.CreatedAt = ve.CreatedAt
 		}
+	}
+	if v.Source == "" {
+		v.Source = voiceSourceFromID(v.ID)
 	}
 	if v.Description == "" {
 		v.Description = res.Text()

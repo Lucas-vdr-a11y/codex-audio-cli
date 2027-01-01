@@ -78,12 +78,12 @@ More worked examples: [SKILL.md](SKILL.md) §8 and [docs/usage.md](docs/usage.md
 |---|---|---|
 | `sound generate` | live | Create audio (`--type music\|sfx\|ambience\|speech`, `--prompt`/`--prompt-file`, `--duration`, `--format wav`, `--voice`, `--instrumental`, `--language`, `--seed`, `--set`) |
 | `sound continue` (`extend`) | live | Continue from a generation's `.dat` state (uploaded automatically) or from a `voice_...` id for speech |
-| `sound status` / `sound get` | live | Poll state / fetch the full record |
+| `sound status` / `sound get` | live | Poll state / fetch the full record (merges the locally persisted metadata for CLI-made generations) |
 | `sound download` | live | Write a finished generation's WAV (and its `.dat`) to disk |
-| `sound history` (`search`) | live | List/search past generations; `--query` and `--status` filter client-side |
+| `sound history` (`search`) | live | List/search past generations (reduced listing records); `--query` and `--status` filter client-side |
 | `voices design` | live | Create a saved synthetic voice (`create_voice`) |
 | `voices list` | live | Personal voices (`--source custom`), the VoiceCaster catalog (`--source service`) or both |
-| `voices get` | live | Voice metadata |
+| `voices get` | live | Voice metadata including `source` |
 | `voices preview` | live | VoiceCaster audition WAV, or a short generated speech sample for other voices |
 | `voices save` | live (local) | Save a voice id under a short local name for `--voice` |
 | `voices search` | live | Search the VoiceCaster catalog and personal voices |

@@ -60,10 +60,10 @@ var OutputSchemas = map[string]any{
 	},
 	"SoundGeneration": map[string]any{
 		"type":        "object",
-		"description": "One Sound generation as returned by the service, normalised to these stable field names.",
+		"description": "One Sound generation as returned by the service, normalised to these stable field names. For a generation made through this CLI, the CLI's locally persisted metadata (type, prompt, voice, params, parent_id) is merged back in; for ids this CLI did not create, fields the service does not report are omitted rather than guessed.",
 		"properties": map[string]any{
 			"id":               map[string]any{"type": "string"},
-			"type":             map[string]any{"type": "string", "enum": []string{"music", "sfx", "ambience", "speech"}},
+			"type":             map[string]any{"type": "string", "enum": []string{"music", "sfx", "ambience", "speech"}, "description": "Absent when the service record does not report it and the generation was not made through this CLI."},
 			"status":           map[string]any{"type": "string", "enum": []string{"queued", "running", "succeeded", "failed", "cancelled"}},
 			"prompt":           map[string]any{"type": "string"},
 			"parent_id":        map[string]any{"type": "string", "description": "Set when the generation was created by `sound continue`."},
@@ -90,7 +90,18 @@ var OutputSchemas = map[string]any{
 			},
 			"error": map[string]any{"type": "object", "description": "Present when status is failed: {code, message, retryable}."},
 		},
-		"required": []string{"id", "type", "status"},
+		"required": []string{"id", "status"},
+	},
+	"GenerationSummary": map[string]any{
+		"type":        "object",
+		"description": "One listing entry of `sound history`. The service reports only the task id, status, prompt preview and creation time; call `sound get <id>` for the full SoundGeneration.",
+		"properties": map[string]any{
+			"id":         map[string]any{"type": "string"},
+			"status":     map[string]any{"type": "string", "enum": []string{"queued", "running", "succeeded", "failed", "cancelled"}},
+			"prompt":     map[string]any{"type": "string", "description": "Prompt preview when the service reports one."},
+			"created_at": map[string]any{"type": "string", "format": "date-time"},
+		},
+		"required": []string{"id", "status"},
 	},
 	"JobStatus": map[string]any{
 		"type": "object",
@@ -115,9 +126,10 @@ var OutputSchemas = map[string]any{
 		"required": []string{"path", "bytes"},
 	},
 	"HistoryPage": map[string]any{
-		"type": "object",
+		"type":        "object",
+		"description": "One page of past generations; each item is a reduced listing record (GenerationSummary).",
 		"properties": map[string]any{
-			"items":       map[string]any{"type": "array", "items": map[string]any{"$ref": "#/$defs/SoundGeneration"}},
+			"items":       map[string]any{"type": "array", "items": map[string]any{"$ref": "#/$defs/GenerationSummary"}},
 			"next_cursor": map[string]any{"type": []string{"string", "null"}},
 			"total":       map[string]any{"type": "integer"},
 		},
@@ -259,9 +271,10 @@ func Config() ConfigModel {
 			"NO_COLOR":              "Standard; disables ANSI styling in human output.",
 		},
 		Files: map[string]string{
-			"config": "~/.config/codex-audio/config.json — keys: auth_file, api_base, timeout, out, json, quiet. Unknown keys are rejected (usage_error) so typos surface early.",
-			"state":  "~/.config/codex-audio/state.json — locally saved custom voices (name -> voice id) and small CLI state. Written only by `voices save` and `voices design --save`.",
-			"auth":   "~/.codex/auth.json — Codex's own credential file, read-only for this CLI. Values are never printed or copied.",
+			"config":      "~/.config/codex-audio/config.json — keys: auth_file, api_base, timeout, out, json, quiet. Unknown keys are rejected (usage_error) so typos surface early.",
+			"state":       "~/.config/codex-audio/state.json — locally saved custom voices (name -> voice id) and small CLI state. Written only by `voices save` and `voices design --save`.",
+			"generations": "~/.config/codex-audio/generations.json — metadata (type, prompt, voice, params, parent_id) of generations created through this CLI, so `sound get` returns the full SoundGeneration. Written only by `sound generate`, `sound continue` and `voices preview`; bounded to the 500 newest ids.",
+			"auth":        "~/.codex/auth.json — Codex's own credential file, read-only for this CLI. Values are never printed or copied.",
 		},
 		Defaults: map[string]string{
 			"auth_file": "~/.codex/auth.json (expanded per OS home directory)",

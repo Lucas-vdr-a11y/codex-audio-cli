@@ -77,7 +77,9 @@ func (s *session) soundClient() *sound.Client {
 	ac := auth.New(s.cfg.AuthFile, auth.CachePath(s.cfg.Home), &http.Client{Timeout: 45 * time.Second})
 	mc := mcp.New(s.cfg.APIBase+"/ps/mcp", ac, httpClient)
 	up := files.NewUploader(s.cfg.APIBase, ac, httpClient)
-	return sound.New(mc, up)
+	c := sound.New(mc, up)
+	c.Store = sound.NewStore(s.cfg.Home)
+	return c
 }
 
 // handlerFunc runs one command and returns the data payload, a human-readable
@@ -322,7 +324,7 @@ func handleSoundGenerate(ctx context.Context, s *session) (any, func() string, e
 	if typ == "speech" {
 		if !s.has("voice") {
 			return nil, nil, errs.New(errs.Usage, "speech needs a voice: pass --voice <voice_id>").
-				WithHint("list castable voices with `codex-audio voices list --service --json` or design one with `codex-audio voices design`")
+				WithHint("list castable voices with `codex-audio voices list --source service --json` or design one with `codex-audio voices design`")
 		}
 		vid, err := resolveVoiceID(s, s.str("voice"))
 		if err != nil {
@@ -428,9 +430,12 @@ func handleSoundContinue(ctx context.Context, s *session) (any, func() string, e
 			return nil, nil, err
 		}
 	}
-	typ := "sfx"
+	typ := ""
 	voice := ""
 	args := map[string]any{}
+	if local, ok := sound.LookupGeneration(s.cfg.Home, id); ok {
+		typ = local.Type
+	}
 	if strings.HasPrefix(id, "voice_") {
 		if prompt == "" {
 			return nil, nil, errs.New(errs.Usage, "continuing with a voice id requires --prompt <text>").
@@ -489,12 +494,6 @@ func handleSoundContinue(ctx context.Context, s *session) (any, func() string, e
 	g, err := client.Generate(ctx, in)
 	if err != nil {
 		return nil, nil, err
-	}
-	if g.Type == "" {
-		g.Type = typ
-	}
-	if g.Type == "music" || g.Type == "sfx" || g.Type == "ambience" {
-		// keep the source type when it can be derived
 	}
 	if err := maybeDownload(ctx, client, g, s, "continue"); err != nil {
 		return nil, nil, err
@@ -772,7 +771,13 @@ func handleVoicesGet(ctx context.Context, s *session) (any, func() string, error
 		return nil, nil, err
 	}
 	text := func() string {
-		return fmt.Sprintf("id: %s\nname: %s\ndescription: %s\n", v.ID, v.Name, v.Description)
+		var b strings.Builder
+		fmt.Fprintf(&b, "id: %s\nname: %s\n", v.ID, v.Name)
+		if v.Source != "" {
+			fmt.Fprintf(&b, "source: %s\n", v.Source)
+		}
+		fmt.Fprintf(&b, "description: %s\n", v.Description)
+		return b.String()
 	}
 	return v, text, nil
 }
@@ -993,7 +998,10 @@ func handleUsage(ctx context.Context, s *session) (any, func() string, error) {
 
 func generationText(g *sound.Generation) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "id: %s\nstatus: %s\ntype: %s\n", g.ID, g.Status, g.Type)
+	fmt.Fprintf(&b, "id: %s\nstatus: %s\n", g.ID, g.Status)
+	if g.Type != "" {
+		fmt.Fprintf(&b, "type: %s\n", g.Type)
+	}
 	if g.Prompt != "" {
 		fmt.Fprintf(&b, "prompt: %s\n", truncate(g.Prompt, 120))
 	}

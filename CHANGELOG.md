@@ -8,6 +8,23 @@ until the first tagged release.
 
 ## [Unreleased]
 
+### Fixed
+
+- `sound get <id>` now returns the full `SoundGeneration` for a generation made through this CLI:
+  the metadata (type, prompt, voice, params, parent_id, timestamps) is persisted in
+  `$CODEX_AUDIO_HOME/generations.json` at creation time and merged with the live service receipt.
+  The `type` fallback that relabelled every record as `sfx` is gone; for ids this CLI did not
+  create, unreported fields are omitted rather than invented.
+- `sound continue` inherits the source generation's type instead of labelling every continuation
+  `sfx`.
+- Downloaded files use the real type prefix (`<type>-<seconds>s-<hex>.wav` / `.dat`) instead of
+  always `music-`.
+- The missing-voice hint for `--type speech` suggests the existing flag
+  (`voices list --source service --json`) instead of `--service`.
+- `voices get <id>` now reports `source` (`service` or `custom`).
+- `sound history` items are documented and schema'd as a reduced listing record
+  (`GenerationSummary`: id, status, prompt, created_at), matching what the service returns.
+
 ### Added
 
 - Complete documentation set:

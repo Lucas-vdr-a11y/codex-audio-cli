@@ -189,7 +189,7 @@ Agent retry rules:
 |---|---|---|---|
 | `--json` | bool | false | One JSON envelope on stdout for success and failure; stderr empty. |
 | `-q`, `--quiet` | bool | false | Suppress human-readable progress/success text. Errors and the JSON envelope still print. |
-| `--out <path>` | path | cwd | Where produced files go. An existing directory receives `<type>-<duration>s-<12hex>.wav` + `.dat` (the type prefix is `music` for every `--type`); a path that does not exist is treated as a file path and a bare name like `--out ./audio` becomes an extensionless file `./audio` plus `./audio.dat`. Run `mkdir -p <dir>` first if you want named files in a new folder. |
+| `--out <path>` | path | cwd | Where produced files go. An existing directory receives `<type>-<duration>s-<12hex>.wav` + `.dat`, where `<type>` is the generation's `--type` (`music`, `sfx`, `ambience` or `speech`); a path that does not exist is treated as a file path and a bare name like `--out ./audio` becomes an extensionless file `./audio` plus `./audio.dat`. Run `mkdir -p <dir>` first if you want named files in a new folder. |
 | `--auth-file <path>` | path | `~/.codex/auth.json` | Codex credentials file to read (read-only). |
 | `--api-base <url>` | string | pinned in the protocol spec | Override the backend base URL. Never echoed in output. |
 | `--timeout <duration>` | duration | `10m` | Wall-clock budget for the whole command, including polling. Go duration syntax (`30s`, `5m`). |
@@ -295,8 +295,10 @@ No flags. Returns `{id, status, progress?, error?}` where `status` is normalized
 
 ### 7.5 `sound get <id>` → `SoundGeneration`
 
-No flags. Full normalized record, including `params` as accepted by the service. Use this to
-recover an id after a timeout or to inspect what was actually sent.
+No flags. Merges the live service receipt (status, files, duration) with the metadata this CLI
+persisted when it created the generation (`type`, `prompt`, `voice`, `params`, `parent_id`). Use
+this to recover an id after a timeout or to inspect what was actually sent. For an id created
+elsewhere, fields the service does not report are omitted rather than guessed.
 
 ### 7.6 `sound download <id>` → `DownloadResult`
 
@@ -318,7 +320,9 @@ derived from id + format) and reports `path`, `bytes` (`id`, `format`, `duration
 | `--limit` | int | 20 | page size |
 | `--cursor` | string | — | opaque `next_cursor` from a previous page |
 
-Returns `{items[], next_cursor}` (+ `total` when reported).
+Returns `{items[], next_cursor}` (+ `total` when reported). Each item is a reduced listing
+record (`GenerationSummary`: `id`, `status`, `prompt?`, `created_at?`); call `sound get <id>` for
+the full `SoundGeneration`.
 
 ### 7.8 `voices design` → `VoiceDesign`
 
@@ -349,7 +353,7 @@ created_at?}` (`source` is `service` or `custom`).
 
 ### 7.10 `voices get <id>` → `Voice`
 
-No flags. One voice's metadata.
+No flags. One voice's metadata, including `source` (`service` or `custom`).
 
 ### 7.11 `voices preview <id>` → `DownloadResult`
 

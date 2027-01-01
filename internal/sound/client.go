@@ -30,6 +30,7 @@ const (
 type Client struct {
 	MCP          *mcp.Client
 	Files        *files.Uploader
+	Store        *Store
 	PollInterval time.Duration
 	Now          func() time.Time
 }
@@ -286,9 +287,6 @@ func generationFromReceipt(id string, r *Receipt, in CreateInput) *Generation {
 	if g.Type == "" {
 		g.Type = deriveType(r.Files)
 	}
-	if g.Type == "" {
-		g.Type = "sfx"
-	}
 	g.Format = "wav"
 	if pa := r.primaryAudio(); pa != nil {
 		g.Format = pa.Format
@@ -318,13 +316,27 @@ func (c *Client) Generate(ctx context.Context, in CreateInput) (*Generation, err
 	}
 	g := generationFromReceipt(r.TaskID, r, in)
 	if len(r.Files) > 0 {
+		c.remember(g)
 		return g, nil
 	}
 	g.Status = "queued"
 	if in.NoWait {
+		c.remember(g)
 		return g, nil
 	}
-	return c.poll(ctx, g, in, r.Notes)
+	done, err := c.poll(ctx, g, in, r.Notes)
+	if done != nil {
+		c.remember(done)
+	}
+	return done, err
+}
+
+// remember persists the metadata of a CLI-made generation for `sound get`.
+func (c *Client) remember(g *Generation) {
+	if c.Store == nil || g == nil {
+		return
+	}
+	_ = c.Store.Remember(g)
 }
 
 func (c *Client) poll(ctx context.Context, g *Generation, in CreateInput, notes []string) (*Generation, error) {
@@ -420,22 +432,26 @@ func (c *Client) GetResult(ctx context.Context, id string) (*Receipt, error) {
 	return r, nil
 }
 
-// Get returns the normalised generation record for an id.
+// Get returns the normalised generation record for an id. Fields the service
+// receipt does not report are filled in from the locally remembered record when
+// this CLI created the generation; nothing is guessed for unknown ids.
 func (c *Client) Get(ctx context.Context, id string) (*Generation, error) {
 	r, err := c.GetResult(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	in := CreateInput{Type: deriveType(r.Files)}
-	g := generationFromReceipt(id, r, in)
+	g := generationFromReceipt(id, r, CreateInput{})
+	g.CreatedAt = ""
+	g.CompletedAt = ""
 	if len(r.Files) == 0 {
 		g.Status = "running"
 		g.Files = nil
 		g.DurationSeconds = nil
-		g.CompletedAt = ""
 		g.Format = ""
 	}
-	g.Params = map[string]any{"task_id": id}
+	if local, ok := c.Store.Load(id); ok {
+		mergeLocal(g, local)
+	}
 	return g, nil
 }
 
@@ -504,7 +520,6 @@ func (c *Client) History(ctx context.Context, after string, limit int) (*History
 			Status:    status,
 			Prompt:    prompt,
 			CreatedAt: item.CreatedAt,
-			Params:    map[string]any{"task_id": item.TaskID},
 		})
 	}
 	return page, nil
@@ -539,7 +554,7 @@ func (c *Client) SaveGeneration(ctx context.Context, id string, g *Generation, o
 	res, err := files.Download(ctx, files.Request{
 		URL:          pa.DownloadURL,
 		Dest:         out,
-		Name:         pa.Name,
+		Name:         outputName(pa.Name, g.Type),
 		ExpectedSize: pa.Bytes,
 		Force:        force,
 		Format:       pa.Format,
@@ -595,6 +610,21 @@ func pickAudio(fs []File) *File {
 		}
 	}
 	return nil
+}
+
+// outputName rewrites the service's generic clip name to the requested type so
+// downloaded files are named <type>-<seconds>s-<hex>.wav/.dat.
+func outputName(name, typ string) string {
+	if name == "" || typ == "" {
+		return name
+	}
+	base := filepath.Base(name)
+	for _, prefix := range []string{"music-", "sound-"} {
+		if strings.HasPrefix(base, prefix) {
+			return typ + "-" + strings.TrimPrefix(base, prefix)
+		}
+	}
+	return name
 }
 
 func extractPayload(res *mcp.CallResult) json.RawMessage {

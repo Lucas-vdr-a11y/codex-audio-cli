@@ -142,7 +142,7 @@ type TranscriptWord struct {
 var (
 	taskIDPattern     = regexp.MustCompile(`\b(?:audiogen|ag)_[a-f0-9]{32}\b`)
 	voiceIDPattern    = regexp.MustCompile(`voice_[A-Za-z0-9_-]+`)
-	fileNameDuration  = regexp.MustCompile(`(?:music|sound)-(\d+(?:\.\d+)?)s-`)
+	fileNameDuration  = regexp.MustCompile(`(?:music|sound|sfx|ambience|speech)-(\d+(?:\.\d+)?)s-`)
 	wavHeaderBytes    = int64(44)
 	bytesPerSecondWAV = int64(48000 * 2 * 2)
 )

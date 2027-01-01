@@ -39,7 +39,7 @@ codex-audio --help | --version
 |---|---|---|---|
 | `--json` | bool | false | Emit one JSON envelope on stdout for success **and** failure; stderr stays empty. |
 | `-q`, `--quiet` | bool | false | Suppress human-readable progress/success text. Errors and the JSON envelope still print. |
-| `--out <path>` | path | current directory | Where produced files go. An existing directory receives `<type>-<duration>s-<12hex>.wav` + `.dat` (the type prefix is `music` for every `--type`); a path that does not exist yet is treated as a file path, so `--out ./audio` writes an extensionless file `./audio` plus `./audio.dat`. Create the folder first (`mkdir -p audio`) to get named files inside it. |
+| `--out <path>` | path | current directory | Where produced files go. An existing directory receives `<type>-<duration>s-<12hex>.wav` + `.dat`, where `<type>` is the generation's `--type` (`music`, `sfx`, `ambience` or `speech`); a path that does not exist yet is treated as a file path, so `--out ./audio` writes an extensionless file `./audio` plus `./audio.dat`. Create the folder first (`mkdir -p audio`) to get named files inside it. |
 | `--auth-file <path>` | path | `~/.codex/auth.json` | Codex credentials file to read (read-only). |
 | `--api-base <url>` | string | pinned default backend | Override the backend base URL. Never echoed in output. |
 | `--timeout <duration>` | duration | `10m` | Wall-clock budget for the whole command, including polling. Go duration syntax. |
@@ -59,7 +59,7 @@ Highest precedence first:
 
 | Env var | Purpose |
 |---|---|
-| `CODEX_AUDIO_HOME` | Directory for `config.json` and `state.json`. Default `~/.config/codex-audio`. |
+| `CODEX_AUDIO_HOME` | Directory for `config.json`, `state.json` and `generations.json`. Default `~/.config/codex-audio`. |
 | `CODEX_AUDIO_AUTH_FILE` | Path to the Codex `auth.json`. |
 | `CODEX_AUDIO_API_BASE` | Backend base URL. |
 | `CODEX_AUDIO_TIMEOUT` | Default timeout, e.g. `10m`. |
@@ -82,6 +82,9 @@ Example `~/.config/codex-audio/config.json`:
 
 `state.json` in the same directory holds only locally saved custom voices (name → voice id) and
 small CLI state. It is written only by `voices save` and `voices design --save`.
+`generations.json` holds the metadata (type, prompt, voice, params, parent_id) of generations
+created through this CLI so `sound get <id>` can return the full `SoundGeneration`. It is written
+only by `sound generate`, `sound continue` and `voices preview`, and keeps the 500 newest ids.
 
 ---
 
@@ -251,7 +254,10 @@ No flags. `{id, status, progress?, error?}`.
 
 ### 6.4 `sound get <id>` → `SoundGeneration`
 
-No flags. Full record including `params` as accepted by the service.
+No flags. For a generation made through this CLI the record merges the live service receipt
+(status, files, duration) with the metadata persisted at creation time (`type`, `prompt`,
+`voice`, `params`, `parent_id`, timestamps). For an id this CLI did not create, fields the
+service does not report (`type`, `prompt`, `params`) are omitted rather than guessed.
 
 ### 6.5 `sound download <id>` → `DownloadResult`
 
@@ -274,7 +280,9 @@ Returns `{path, bytes, id?, format?, duration_seconds?, overwritten?}`; `path` i
 | `--limit` | int | 20 | page size |
 | `--cursor` | string | — | `next_cursor` from a previous page |
 
-Returns `{items[], next_cursor, total?}`.
+Returns `{items[], next_cursor, total?}`. Each item is a reduced listing record
+(`GenerationSummary`: `id`, `status`, `prompt?`, `created_at?`); call `sound get <id>` for the
+full `SoundGeneration`.
 
 ### 6.7 `voices design` → `VoiceDesign`
 
@@ -302,7 +310,8 @@ quota; created voices cannot be deleted through the service.
 
 ### 6.9 `voices get <id>` → `Voice`
 
-No flags.
+No flags. Returns the voice metadata including `source` (`service` for the VoiceCaster catalog,
+`custom` for personal voices).
 
 ### 6.10 `voices preview <id>` → `DownloadResult`
 

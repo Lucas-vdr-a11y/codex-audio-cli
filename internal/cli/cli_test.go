@@ -314,3 +314,20 @@ func TestQuietDoesNotSuppressErrors(t *testing.T) {
 		t.Fatalf("exit=%d stderr=%q", code, errOut)
 	}
 }
+
+func TestSpeechVoiceHintUsesRealFlag(t *testing.T) {
+	code, out, _ := run(t, "sound", "generate", "--type", "speech", "--prompt", "hello", "--json")
+	if code != 2 {
+		t.Fatalf("exit=%d want 2 (stdout=%s)", code, out)
+	}
+	e := decode(t, out)
+	if e.Error == nil || e.Error.Hint == "" {
+		t.Fatalf("expected a hint, got %+v", e.Error)
+	}
+	if strings.Contains(e.Error.Hint, "--service") {
+		t.Errorf("hint suggests a non-existent flag: %q", e.Error.Hint)
+	}
+	if !strings.Contains(e.Error.Hint, "voices list --source service --json") {
+		t.Errorf("hint = %q", e.Error.Hint)
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -218,5 +220,172 @@ func TestSectionsAndTranscriptAbsent(t *testing.T) {
 	tr, err := c.Transcript(context.Background(), "audiogen_0123456789abcdef0123456789abcdef", false)
 	if err != nil || tr != nil {
 		t.Fatalf("transcript = %+v, %v", tr, err)
+	}
+}
+
+func TestGetMergesPersistedGeneration(t *testing.T) {
+	const taskID = "audiogen_0123456789abcdef0123456789abcdef"
+	result := audioResult(taskID, "music-3s-deadbeef1234.wav")
+	c := mockServer(t, func(name string, args map[string]any) any {
+		switch name {
+		case ToolGenerate, ToolGetResult:
+			return result
+		}
+		t.Errorf("unexpected tool %s", name)
+		return map[string]any{}
+	})
+	c.Store = NewStore(t.TempDir())
+
+	args := map[string]any{"caption": map[string]any{"description": "calm piano"}, "seconds": 3.0}
+	if _, err := c.Generate(context.Background(), CreateInput{
+		Tool:   ToolGenerate,
+		Args:   args,
+		Type:   "music",
+		Prompt: "calm piano",
+	}); err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+
+	g, err := c.Get(context.Background(), taskID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if g.Type != "music" || g.Prompt != "calm piano" {
+		t.Errorf("merged record lost type/prompt: %+v", g)
+	}
+	if g.Params["seconds"] != 3.0 {
+		t.Errorf("params = %v", g.Params)
+	}
+	if g.CreatedAt == "" || g.CompletedAt == "" {
+		t.Errorf("timestamps missing: %+v", g)
+	}
+	if len(g.Files) != 2 || g.Status != "succeeded" {
+		t.Errorf("service fields missing: %+v", g)
+	}
+	home := c.Store.Path[:len(c.Store.Path)-len("/generations.json")]
+	if local, ok := LookupGeneration(home, taskID); !ok || local.Type != "music" {
+		t.Errorf("LookupGeneration = %+v, %v", local, ok)
+	}
+
+	unknown, err := c.Get(context.Background(), "audiogen_ffffffffffffffffffffffffffffffff")
+	if err != nil {
+		t.Fatalf("get unknown: %v", err)
+	}
+	if unknown.Type != "" || unknown.Prompt != "" || unknown.Params != nil || unknown.CreatedAt != "" {
+		t.Errorf("unknown id must not invent metadata: %+v", unknown)
+	}
+}
+
+func TestContinuePersistsParentAndType(t *testing.T) {
+	const parentID = "audiogen_0123456789abcdef0123456789abcdef"
+	const childID = "audiogen_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	c := mockServer(t, func(name string, args map[string]any) any {
+		if name == ToolExtend {
+			return audioResult(childID, "music-4s-cafebabe.wav")
+		}
+		return audioResult(parentID, "music-4s-deadbeef.wav")
+	})
+	c.Store = NewStore(t.TempDir())
+	g, err := c.Generate(context.Background(), CreateInput{
+		Tool:     ToolExtend,
+		Args:     map[string]any{"seconds": 4.0},
+		Type:     "ambience",
+		Prompt:   "keep the rain",
+		ParentID: parentID,
+	})
+	if err != nil {
+		t.Fatalf("continue: %v", err)
+	}
+	got, err := c.Get(context.Background(), childID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if got.ParentID != parentID || got.Type != "ambience" || got.Prompt != "keep the rain" {
+		t.Errorf("continue result did not round-trip: %+v", got)
+	}
+	if g.ParentID != parentID {
+		t.Errorf("generate result parent = %q", g.ParentID)
+	}
+}
+
+func TestOutputNameUsesTypePrefix(t *testing.T) {
+	cases := map[string]string{
+		outputName("music-1.5s-0123456789ab.wav", "sfx"):      "sfx-1.5s-0123456789ab.wav",
+		outputName("music-1.5s-0123456789ab.dat", "speech"):   "speech-1.5s-0123456789ab.dat",
+		outputName("music-1.5s-0123456789ab.wav", "ambience"): "ambience-1.5s-0123456789ab.wav",
+		outputName("music-1.5s-0123456789ab.wav", ""):         "music-1.5s-0123456789ab.wav",
+		outputName("sfx-1.5s-0123456789ab.wav", "sfx"):        "sfx-1.5s-0123456789ab.wav",
+	}
+	for got, want := range cases {
+		if got != want {
+			t.Errorf("got %q want %q", got, want)
+		}
+	}
+}
+
+func TestSaveGenerationWritesTypePrefixedFiles(t *testing.T) {
+	const taskID = "audiogen_0123456789abcdef0123456789abcdef"
+	fileSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, ".dat") {
+			_, _ = w.Write([]byte("DAT"))
+			return
+		}
+		_, _ = w.Write(make([]byte, 100))
+	}))
+	defer fileSrv.Close()
+	c := mockServer(t, func(name string, args map[string]any) any {
+		return map[string]any{
+			"content": []map[string]any{
+				{"type": "resource_link", "uri": "sediment://file_a", "name": "music-3s-abc123.wav", "mimeType": "audio/wav", "size": 100,
+					"_meta": map[string]any{"openai/downloadUrl": fileSrv.URL + "/wav"}},
+				{"type": "resource_link", "uri": "sediment://file_b", "name": "music-3s-abc123.dat", "mimeType": "application/octet-stream", "size": 3,
+					"_meta": map[string]any{"openai/downloadUrl": fileSrv.URL + "/state.dat"}},
+				{"type": "text", "text": "Task ID: " + taskID},
+			},
+			"isError": false,
+		}
+	})
+	g, err := c.Generate(context.Background(), CreateInput{
+		Tool:   ToolGenerate,
+		Args:   map[string]any{"seconds": 3.0},
+		Type:   "ambience",
+		Prompt: "forest",
+	})
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	dir := t.TempDir()
+	res, err := c.SaveGeneration(context.Background(), g.ID, g, dir, false, false)
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if filepath.Base(res.Path) != "ambience-3s-abc123.wav" {
+		t.Errorf("wav path = %s", res.Path)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ambience-3s-abc123.dat")); err != nil {
+		t.Errorf("continuation file missing: %v", err)
+	}
+}
+
+func TestGetVoiceReportsSource(t *testing.T) {
+	c := mockServer(t, func(name string, args map[string]any) any {
+		return map[string]any{
+			"content": []map[string]any{{"type": "text", "text": `{"voice_id":"` + args["voice_id"].(string) + `","description":"warm narrator"}`}},
+			"isError": false,
+		}
+	})
+	svc, _, err := c.GetVoice(context.Background(), "voice_vc_1", false)
+	if err != nil {
+		t.Fatalf("get voice: %v", err)
+	}
+	if svc.Source != "service" {
+		t.Errorf("service voice source = %q", svc.Source)
+	}
+	personal, _, err := c.GetVoice(context.Background(), "voice_abc123", false)
+	if err != nil {
+		t.Fatalf("get voice: %v", err)
+	}
+	if personal.Source != "custom" {
+		t.Errorf("personal voice source = %q", personal.Source)
 	}
 }
