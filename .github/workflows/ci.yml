@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -49,9 +50,30 @@ jobs:
         shell: bash
         run: go build -trimpath -o bin/codex-audio${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/codex-audio
 
+      - name: Version metadata injection
+        shell: bash
+        run: |
+          set -euo pipefail
+          mod="github.com/Lucas-vdr-a11y/codex-audio-cli/internal/version"
+          go build -trimpath \
+            -ldflags "-X $mod.Version=1.2.3-test -X $mod.Commit=deadbee -X $mod.Date=2027-01-01T00:00:00Z" \
+            -o "bin/version-check${{ runner.os == 'Windows' && '.exe' || '' }}" ./cmd/codex-audio
+          out="$("./bin/version-check${{ runner.os == 'Windows' && '.exe' || '' }}" --version)"
+          echo "got: $out"
+          if [ "$out" != "1.2.3-test (commit deadbee, built 2027-01-01T00:00:00Z)" ]; then
+            echo "version injection is broken: expected '1.2.3-test (commit deadbee, built 2027-01-01T00:00:00Z)'"
+            exit 1
+          fi
+          json="$("./bin/version-check${{ runner.os == 'Windows' && '.exe' || '' }}" version --json)"
+          echo "$json"
+          echo "$json" | grep -q '"version": "1.2.3-test"'
+          echo "$json" | grep -q '"commit": "deadbee"'
+          echo "version injection ok"
+
       - name: Contract smoke test
         shell: bash
         run: |
+          set -euo pipefail
           BIN="bin/codex-audio${{ runner.os == 'Windows' && '.exe' || '' }}"
           "$BIN" --version
           "$BIN" --help > /dev/null
@@ -61,8 +83,26 @@ jobs:
           "$BIN" auth status --json > auth-status.json
           rc=$?
           set -e
-          if [ "$rc" -ne 3 ]; then echo "auth status must exit 3, got $rc"; cat auth-status.json; exit 1; fi
-          echo "smoke ok"
+          cat auth-status.json
+          # Contract-only builds exit 3 (not_implemented); a wired runtime exits 0
+          # (ok) or 4 (auth_error) on a runner that has no ~/.codex/auth.json.
+          case "$rc" in
+            0|3|4) ;;
+            *) echo "unexpected exit code for 'auth status --json': $rc"; exit 1;;
+          esac
+          if ! grep -q '"exit_code": '"$rc" auth-status.json; then
+            echo "meta.exit_code does not match the process exit code ($rc)"
+            exit 1
+          fi
+          if [ "$rc" -ne 0 ] && ! grep -q '"ok": false' auth-status.json; then
+            echo "a failing command must report ok=false"
+            exit 1
+          fi
+          if [ "$rc" -eq 0 ] && ! grep -q '"ok": true' auth-status.json; then
+            echo "a succeeding command must report ok=true"
+            exit 1
+          fi
+          echo "smoke ok (auth status exit $rc)"
 
       - name: Cross-compile all targets
         if: matrix.os == 'ubuntu-latest'
