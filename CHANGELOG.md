@@ -26,6 +26,8 @@ until the first tagged release.
   (`GenerationSummary`: id, status, prompt, created_at), matching what the service returns.
 - `scripts/install.sh` and `scripts/install.ps1` download release assets through the GitHub API,
   so installs work from private repositories too.
+- POSIX file-mode assertions in the tests are skipped on Windows, where mode bits always report
+  `0666`, so CI is green on ubuntu, macOS and Windows.
 
 ### Added
 
