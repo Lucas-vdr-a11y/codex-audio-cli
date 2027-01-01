@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -156,7 +157,7 @@ func TestRefreshCachesWithoutTouchingAuthFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cache missing: %v", err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("cache mode = %o, want 600", info.Mode().Perm())
 	}
 	// A second call must reuse the cached token without hitting the endpoint.
