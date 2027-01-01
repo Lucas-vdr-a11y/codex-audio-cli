@@ -312,7 +312,7 @@ Full JSON Schema fragments for every schema are in `capabilities --json` → `ou
 
 ## 10. Auth model and credential rules
 
-- Source: `~/.codex/auth.json` — Codex's own login store (ChatGPT Pro 10x). No OpenAI API key, no env-var key, no external provider.
+- Source: `~/.codex/auth.json` — Codex's own login store (a paid ChatGPT plan). No OpenAI API key, no env-var key, no external provider.
 - Override: `--auth-file` > `CODEX_AUDIO_AUTH_FILE` > config `auth_file`.
 - Read-only for this CLI: never rewrite the user's auth file unless `specs/protocol.md` defines a refresh that Codex itself also accepts; if refresh is implemented it writes only through the auth layer and reports `auth_refresh_failed` on failure.
 - **Never** print, log, store, or include in error `details`: access token, refresh token, id token, API key, cookies, Authorization headers. `auth status` reports booleans and expiry timestamps only.
